@@ -438,6 +438,8 @@ export function MeetingList({
   projects,
   go,
   onCreateProject,
+  canDeleteProject,
+  onDeleteProject,
   deletingMeetingId,
   onDelete,
 }: {
@@ -445,6 +447,8 @@ export function MeetingList({
   projects: Project[];
   go: Navigate;
   onCreateProject: (name: string) => Promise<string | null>;
+  canDeleteProject: boolean;
+  onDeleteProject: (project: Project) => Promise<string | null>;
   deletingMeetingId: string | null;
   onDelete: (meeting: Meeting) => void;
 }) {
@@ -454,6 +458,20 @@ export function MeetingList({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [projectDialogOpen, setProjectDialogOpen] = useState(false);
+  const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
+  const [projectError, setProjectError] = useState<string | null>(null);
+
+  async function removeProject(project: Project) {
+    if (!canDeleteProject || deletingProjectId) return;
+    if (!window.confirm(`프로젝트 "${project.name}"을 삭제할까요?`)) return;
+    setDeletingProjectId(project.id);
+    setProjectError(null);
+    try {
+      setProjectError(await onDeleteProject(project));
+    } finally {
+      setDeletingProjectId(null);
+    }
+  }
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   const rows = meetings.filter(
     (meeting) =>
@@ -480,9 +498,12 @@ export function MeetingList({
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => setProjectDialogOpen(true)}
+              onClick={() => {
+                setProjectError(null);
+                setProjectDialogOpen(true);
+              }}
             >
-              + 프로젝트 추가
+              프로젝트 관리
             </button>
             <button
               type="button"
@@ -496,13 +517,36 @@ export function MeetingList({
       />
       {projectDialogOpen && (
         <Modal
-          title="프로젝트 추가"
+          title="프로젝트 관리"
           onClose={() => setProjectDialogOpen(false)}
         >
-          <ProjectForm
-            onCreateProject={onCreateProject}
-            onCreated={() => setProjectDialogOpen(false)}
-          />
+          <div className="stack">
+            <ProjectForm
+              onCreateProject={onCreateProject}
+              onCreated={() => setProjectDialogOpen(false)}
+            />
+            <section className="stack">
+              <h2>등록된 프로젝트</h2>
+              {projects.length === 0 && <p className="small muted">등록된 프로젝트가 없습니다.</p>}
+              {projects.map((project) => (
+                <div key={project.id} className="row-between">
+                  <span>{project.name}</span>
+                  {canDeleteProject && (
+                    <button
+                      type="button"
+                      className="text-button danger-text"
+                      aria-label={`프로젝트 ${project.name} 삭제`}
+                      disabled={deletingProjectId !== null}
+                      onClick={() => void removeProject(project)}
+                    >
+                      {deletingProjectId === project.id ? "삭제 중…" : "삭제"}
+                    </button>
+                  )}
+                </div>
+              ))}
+              {projectError && <p className="error-message" role="alert">{projectError}</p>}
+            </section>
+          </div>
         </Modal>
       )}
       <div className="toolbar">

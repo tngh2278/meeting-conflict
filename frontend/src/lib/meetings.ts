@@ -98,6 +98,21 @@ export async function createTeamProject(
   return { id: data.project_id, teamId, name: data.name };
 }
 
+export async function deleteTeamProject(
+  teamId: string,
+  projectId: string,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("meeting_projects")
+    .delete()
+    .eq("team_id", teamId)
+    .eq("project_id", projectId)
+    .select("project_id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("프로젝트를 찾을 수 없거나 삭제 권한이 없습니다.");
+}
+
 // 원문과 검토 후보를 함께 복원해 새로고침 직후에도 질문과 결정 처리를 할 수 있게 한다.
 export async function fetchTeamMeetings(teamId: string): Promise<Meeting[]> {
   const { data, error } = await supabase.rpc("fetch_team_meetings", {

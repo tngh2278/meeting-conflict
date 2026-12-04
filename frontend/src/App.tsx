@@ -36,6 +36,7 @@ import {
   fetchTeamProjects,
   persistMeetingAnalysis,
   createTeamProject,
+  deleteTeamProject,
   saveMeetingToSupabase,
   fetchTeamDecisions,
   fetchTeamHistory,
@@ -621,6 +622,24 @@ export default function App() {
         return "현재 팀에 같은 이름의 프로젝트가 있습니다.";
       }
       return meetingError("프로젝트 추가 실패", error);
+    }
+  }
+
+  async function deleteProject(project: Project): Promise<string | null> {
+    if (role !== "admin" || project.teamId !== activeTeam.id) {
+      return "이 팀의 관리자만 프로젝트를 삭제할 수 있습니다.";
+    }
+
+    try {
+      await deleteTeamProject(project.teamId, project.id);
+      setProjects((items) => items.filter((item) => item.id !== project.id));
+      setToast("프로젝트를 삭제했습니다.");
+      return null;
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "23503") {
+        return "회의록의 결정 또는 후보에 연결된 프로젝트는 삭제할 수 없습니다.";
+      }
+      return meetingError("프로젝트 삭제 실패", error);
     }
   }
 
@@ -1915,6 +1934,8 @@ export default function App() {
                   projects={teamProjects}
                   go={go}
                   onCreateProject={createProject}
+                  canDeleteProject={role === "admin"}
+                  onDeleteProject={deleteProject}
                   deletingMeetingId={deletingMeetingId}
                   onDelete={handleDeleteMeeting}
                 />
