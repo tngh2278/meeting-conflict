@@ -307,6 +307,21 @@ td {
 td .badge {
   margin: 4px 0;
 }
+.meeting-project-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 96px;
+  max-width: 240px;
+}
+.meeting-project-names .badge {
+  box-sizing: border-box;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 td select {
   min-width: 112px;
 }

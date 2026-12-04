@@ -435,12 +435,14 @@ function ProjectForm({
 
 export function MeetingList({
   meetings,
+  projects,
   go,
   onCreateProject,
   deletingMeetingId,
   onDelete,
 }: {
   meetings: Meeting[];
+  projects: Project[];
   go: Navigate;
   onCreateProject: (name: string) => Promise<string | null>;
   deletingMeetingId: string | null;
@@ -452,6 +454,7 @@ export function MeetingList({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [projectDialogOpen, setProjectDialogOpen] = useState(false);
+  const projectsById = new Map(projects.map((project) => [project.id, project]));
   const rows = meetings.filter(
     (meeting) =>
       `${meeting.title} ${meeting.author} ${meeting.tags}`
@@ -460,7 +463,13 @@ export function MeetingList({
       (!status || meeting.status === status) &&
       (!dateFrom || meeting.date >= dateFrom) &&
       (!dateTo || meeting.date <= dateTo),
-  );
+  ).map((meeting) => {
+    const projectIds = new Set(meeting.candidates.map(({ projectId }) => projectId));
+    const relatedProjects = [...projectIds]
+      .map((id) => id ? projectsById.get(id) : undefined)
+      .filter((project) => project !== undefined);
+    return { meeting, relatedProjects };
+  });
   return (
     <>
       <Heading
@@ -553,13 +562,14 @@ export function MeetingList({
             <thead>
               <tr>
                 <th>회의록 · 회의일 · 작성자</th>
+                <th>관련 프로젝트</th>
                 <th>분석 정보</th>
                 <th>회의 사진</th>
                 <th>관리</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((meeting) => (
+              {rows.map(({ meeting, relatedProjects }) => (
                 <tr key={meeting.id}>
                   <td>
                     <button
@@ -572,6 +582,17 @@ export function MeetingList({
                       {meeting.date} · {meeting.author} · {meeting.format}
                     </p>
                     <p className="small muted">{meeting.tags}</p>
+                  </td>
+                  <td>
+                    {relatedProjects.length ? (
+                      <div className="meeting-project-names">
+                        {relatedProjects.map((project) => (
+                          <span key={project.id} className="badge">{project.name}</span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="small muted" aria-label="연결된 프로젝트 없음">—</span>
+                    )}
                   </td>
                   <td>
                     <StatusBadge status={meeting.status} />

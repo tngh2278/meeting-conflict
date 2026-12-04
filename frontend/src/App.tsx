@@ -1912,6 +1912,7 @@ export default function App() {
               ) : (
                 <MeetingList
                   meetings={teamMeetings}
+                  projects={teamProjects}
                   go={go}
                   onCreateProject={createProject}
                   deletingMeetingId={deletingMeetingId}
