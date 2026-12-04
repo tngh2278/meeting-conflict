@@ -12,7 +12,12 @@ public record MeetingBasicInfo(
         String time,
         String location,
         List<String> attendees) {
-
+    private static final Pattern FIELD = Pattern.compile(
+            "^((?:회\\h*의\\h*)?(?:일\\h*시|일\\h*자|날\\h*짜|시\\h*간|시\\h*각|장\\h*소|참\\h*석\\h*자)"
+                    + "|회\\h*의\\h*일|개\\h*최\\h*일(?:\\h*자)?|시\\h*작\\h*시\\h*간|참\\h*석)"
+                    + "(?:\\h*[:：=＝–—-]\\h*|\\h+)(.+)$");
+    private static final Pattern TABLE_FIELD = Pattern.compile(
+            "^\\|\\h*([^|]+?)\\h*\\|\\h*([^|]+?)\\h*\\|?$");
     private static final Pattern DATE = Pattern.compile(
             "(?<!\\d)(\\d{4})\\h*(?:년|[./-])\\h*(\\d{1,2})\\h*(?:월|[./-])\\h*(\\d{1,2})(?!\\d)");
     private static final Pattern TIME = Pattern.compile(
@@ -31,16 +36,23 @@ public record MeetingBasicInfo(
         // 문서 앞부분의 항목명을 사용해 기한이나 후속 일정과 구분한다.
         var lines = document.pages().getFirst().text().lines().limit(30).toList();
         for (String line : lines) {
-            String[] field = line.strip()
+            String text = line.strip()
                     .replaceFirst("^[-*+•]\\h+", "")
-                    .replace("**", "")
-                    .split("[:：]", 2);
+                    .replace("**", "");
 
-            if (field.length != 2 || field[1].isBlank())
+            var table = TABLE_FIELD.matcher(text);
+            if (table.matches()) {
+                text = table.group(1) + ": " + table.group(2);
+            }
+
+            var field = FIELD.matcher(text);
+            if (!field.matches())
                 continue;
 
-            String label = field[0].replaceAll("\\h+", "");
-            String value = field[1].strip();
+            String label = field.group(1).replaceAll("\\h+", "");
+            String value = field.group(2).strip();
+            if (value.isEmpty())
+                continue;
 
             switch (label) {
                 case "일시", "회의일시" -> {
@@ -49,11 +61,11 @@ public record MeetingBasicInfo(
                     if (time == null)
                         time = readTime(value);
                 }
-                case "회의일", "회의일자", "회의날짜", "일자", "날짜" -> {
+                case "회의일", "회의일자", "회의날짜", "개최일", "개최일자", "일자", "날짜" -> {
                     if (date == null)
                         date = readDate(value);
                 }
-                case "회의시간", "시간" -> {
+                case "회의시간", "회의시각", "시작시간", "시간", "시각" -> {
                     if (time == null)
                         time = readTime(value);
                 }
@@ -61,12 +73,12 @@ public record MeetingBasicInfo(
                     if (location == null)
                         location = value;
                 }
-                case "참석자", "회의참석자", "참석" -> {
+                case "참석자", "회의참석자", "참석", "회의 인원" -> {
                     if (attendees.isEmpty()) {
-                        attendees = Arrays.stream(value.split("[,，、;·]"))
-                                .map(String::strip)
-                                .filter(name -> !name.isEmpty()
-                                        && !List.of("없음", "미정", "-").contains(name))
+                        attendees = Arrays.stream(value.split("[,，、;·/]|\\h+및\\h+"))
+                                .map(name -> name.replaceFirst("\\h*외\\h*\\d+\\h*명\\h*$", "").strip())
+                                .filter(name -> !name.isEmpty() && !name.matches("(?:총\\h*)?\\d+\\h*명"))
+                                .filter(name -> !List.of("없음", "미정", "-").contains(name))
                                 .distinct()
                                 .toList();
                     }
