@@ -73,9 +73,8 @@ async function uploadDocument(
     "",
   );
   if (!apiBaseUrl) {
-    throw new Error(
-      "백엔드 API 주소가 설정되지 않았습니다. VITE_API_BASE_URL을 확인해 주세요.",
-    );
+    if (import.meta.env.DEV) console.error("VITE_API_BASE_URL이 설정되지 않았습니다.");
+    throw new Error("지금은 회의록을 분석할 수 없습니다. 잠시 후 다시 시도해 주세요.");
   }
 
   // 웹 로그인 세션에서 현재 토큰을 가져온다.
@@ -102,7 +101,7 @@ async function uploadDocument(
       );
     }
     throw new Error(
-      "서버에 연결하지 못했습니다. 서버 상태와 API 주소를 확인한 뒤 다시 시도해 주세요.",
+      "잠시 연결이 끊겼습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.",
     );
   }
 
@@ -111,13 +110,17 @@ async function uploadDocument(
   }
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new Error(
-      typeof error?.detail === "string"
-        ? error.detail
-        : typeof error?.message === "string"
-          ? error.message
-          : `문서 처리에 실패했습니다. 잠시 후 다시 시도해 주세요. (${response.status})`,
-    );
+    if (import.meta.env.DEV) console.error("회의록 분석 요청 실패", response.status, error);
+    if (response.status === 413 || error?.code === "FILE_TOO_LARGE") {
+      throw new Error("10 MB 이하의 회의록 파일을 선택해 주세요.");
+    }
+    if (response.status === 429) {
+      throw new Error("분석 요청이 많습니다. 잠시 후 다시 시도해 주세요.");
+    }
+    if (response.status === 400 || response.status === 415) {
+      throw new Error("문서 내용을 읽지 못했습니다. 텍스트가 있는 PDF 또는 TXT 파일을 확인해 주세요.");
+    }
+    throw new Error("회의록을 분석하지 못했습니다. 잠시 후 다시 시도해 주세요.");
   }
   return response;
 }

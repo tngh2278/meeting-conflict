@@ -34,8 +34,12 @@ export async function compareDecision(
   signal: AbortSignal,
 ): Promise<ComparisonResult> {
   const baseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "");
-  if (!baseUrl || !candidate.projectId) {
-    throw new Error("API 주소와 후보의 프로젝트 분류를 확인해 주세요.");
+  if (!candidate.projectId) {
+    throw new Error("결정 후보의 관련 프로젝트를 선택한 뒤 다시 비교해 주세요.");
+  }
+  if (!baseUrl) {
+    if (import.meta.env.DEV) console.error("VITE_API_BASE_URL이 설정되지 않았습니다.");
+    throw new Error("지금은 결정을 비교할 수 없습니다. 잠시 후 다시 시도해 주세요.");
   }
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session) throw new Error("다시 로그인해 주세요.");
@@ -76,16 +80,17 @@ export async function compareDecision(
     if (error instanceof DOMException && error.name === "TimeoutError") {
       throw new Error("비교 시간이 초과됐습니다. 다시 비교해 주세요.");
     }
-    throw new Error("백엔드 비교 API에 연결하지 못했습니다.");
+    throw new Error("잠시 연결이 끊겼습니다. 인터넷 연결을 확인한 뒤 다시 비교해 주세요.");
   }
-  if (response.status === 401) throw new Error("로그인이 만료됐습니다.");
+  if (response.status === 401) throw new Error("로그인이 만료됐습니다. 다시 로그인해 주세요.");
   if (!response.ok) {
-    const problem = await response.json().catch(() => null);
-    throw new Error(
-      typeof problem?.detail === "string"
-        ? problem.detail
-        : `결정 비교 요청 실패 (${response.status})`,
-    );
+    if (import.meta.env.DEV) {
+      console.error("결정 비교 요청 실패", response.status, await response.json().catch(() => null));
+    }
+    if (response.status === 429) {
+      throw new Error("비교 요청이 많습니다. 잠시 후 다시 비교해 주세요.");
+    }
+    throw new Error("결정 비교 결과를 가져오지 못했습니다. 다시 비교해 주세요.");
   }
   return response.json();
 }

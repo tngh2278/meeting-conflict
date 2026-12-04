@@ -127,7 +127,8 @@ export function useAuth(): UseAuthResult {
 
         return { error: null };
       } catch (err) {
-        return { error: err instanceof Error ? err.message : "알 수 없는 오류가 발생했습니다." };
+        if (import.meta.env.DEV) console.error("인증 요청 실패", err);
+        return { error: "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." };
       }
     },
     [],
@@ -144,7 +145,8 @@ export function useAuth(): UseAuthResult {
         if (error) return { error: translateAuthError(error.message) };
         return { error: null };
       } catch (err) {
-        return { error: err instanceof Error ? err.message : "알 수 없는 오류가 발생했습니다." };
+        if (import.meta.env.DEV) console.error("인증 요청 실패", err);
+        return { error: "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." };
       }
     },
     [],
@@ -168,14 +170,15 @@ export function useAuth(): UseAuthResult {
 }
 
 // Supabase 에러 메시지를 한국어로 번역
-// 자주 발생하는 에러만 처리하고, 나머지는 원문 그대로 표시
+// 자주 발생하는 오류에 사용자용 안내를 붙인다.
 function translateAuthError(message: string): string {
   const map: Record<string, string> = {
     "Invalid login credentials": "이메일 또는 비밀번호가 올바르지 않습니다.",
     "User already registered": "이미 가입된 이메일입니다. 로그인을 이용해 주세요.",
-    "Password should be at least 6 characters": "비밀번호는 최소 6자 이상이어야 합니다.",
+    "Password should be at least 6 characters": "비밀번호는 6자 이상이어야 합니다.",
     "Unable to validate email address: invalid format": "이메일 형식이 올바르지 않습니다.",
     "Email not confirmed": "이메일 인증이 필요합니다. 메일함을 확인해 주세요.",
   };
-  return map[message] ?? message;
+  if (!map[message] && import.meta.env.DEV) console.error("인증 응답 오류", message);
+  return map[message] ?? "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
 }

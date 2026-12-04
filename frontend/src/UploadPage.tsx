@@ -10,7 +10,6 @@ import {
   extractMeetingInfo,
   type MeetingAnalysis,
 } from "./document-api";
-import { DEMO_DATE, newParagraphs } from "./demo-data";
 import type { UploadDraft } from "./demo-data";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -37,7 +36,6 @@ function UploadPage({
   const [tags, setTags] = useState("");
   const [error, setError] = useState("");
   const [location, setLocation] = useState("");
-  const [example, setExample] = useState(false);
   const [previewText, setPreviewText] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [photos, setPhotos] = useState<File[]>([]);
@@ -54,7 +52,6 @@ function UploadPage({
 
   function selectFile(file: File) {
     setError("");
-    setExample(false);
     URL.revokeObjectURL(previewRef.current);
     previewRef.current = "";
     setPreviewUrl("");
@@ -100,22 +97,6 @@ function UploadPage({
       });
   }
 
-  function loadExample() {
-    const content = newParagraphs.join("\n\n");
-
-    selectFile(
-      new File([content], "예시_회의록_2026-10-13.txt", {
-        type: "text/plain;charset=utf-8",
-      }),
-    );
-
-    setMeetingTitle("행사 준비 회의");
-    setMeetingDate(DEMO_DATE);
-    setTags("#행사준비 #마감변경");
-    setLocation("학생회관 회의실");
-    setExample(true);
-  }
-
   function resetForm() {
     setSelectedFile(null);
     URL.revokeObjectURL(previewRef.current);
@@ -131,7 +112,6 @@ function UploadPage({
     setError("");
     setLocation("");
     setPhotos([]);
-    setExample(false);
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -139,7 +119,7 @@ function UploadPage({
   }
 
   async function handleExtractMeetingInfo() {
-    if (!selectedFile || example || uploadRequest.current) return;
+    if (!selectedFile || uploadRequest.current) return;
 
     setError("");
     setInfoNote("");
@@ -211,18 +191,15 @@ function UploadPage({
     try {
       let analysis: MeetingAnalysis | undefined;
       let analysisError = "";
-      if (!example) {
-        try {
-          analysis = await analyzeDocument(selectedFile, request.signal);
-        } catch (analyzeError) {
-          // 취소가 아니면 분석 실패를 기록하고 원본부터 저장한다.
-          // 실패한 회의록은 상세 화면에서 분석을 다시 요청할 수 있다 (SFR-027).
-          if (request.signal.aborted) return;
-          analysisError =
-            analyzeError instanceof Error
-              ? analyzeError.message
-              : "회의록 분석에 실패했습니다.";
-        }
+      try {
+        analysis = await analyzeDocument(selectedFile, request.signal);
+      } catch (analyzeError) {
+        // 분석에 실패하면 원본부터 저장하고 상세 화면에서 재시도할 수 있게 한다.
+        if (request.signal.aborted) return;
+        analysisError =
+          analyzeError instanceof Error
+            ? analyzeError.message
+            : "회의록 분석에 실패했습니다.";
       }
       await onSave({
         file: selectedFile,
@@ -239,7 +216,7 @@ function UploadPage({
         ],
         location,
         tags,
-        example,
+        example: false,
         extractedDocument: analysis?.extractedDocument,
         analysis,
         analysisError,
@@ -315,13 +292,6 @@ function UploadPage({
                 {selectedFile ? "파일 다시 선택" : "파일 선택"}
               </button>
 
-              <button
-                type="button"
-                className="button button-secondary example-button"
-                onClick={loadExample}
-              >
-                예시 회의록 불러오기
-              </button>
 
               {selectedFile && previewUrl && (
                 <button
@@ -339,7 +309,7 @@ function UploadPage({
             <button
               type="button"
               className="button button-secondary"
-              disabled={!selectedFile || example}
+              disabled={!selectedFile}
               onClick={handleExtractMeetingInfo}
             >
               {classifying ? "기본 정보 읽는 중…" : "기본 정보 자동 채우기"}
@@ -429,8 +399,7 @@ function UploadPage({
                 회의 사진 첨부 <span className="muted small">선택</span>
               </h2>
               <p className="muted">
-                원본 JPEG 또는 PNG 사진을 회의록에 연결합니다. 사진 첨부는 선택
-                사항입니다.
+                JPEG 또는 PNG 사진을 첨부할 수 있습니다. 사진당 최대 10 MB입니다.
               </p>
             </div>
 
@@ -491,17 +460,15 @@ function UploadPage({
             </label>
 
             <p className="small muted">
-              실제 회의록 등록 시 사진 원본을 서버로 보내 촬영 일시와 GPS 좌표를
-              읽습니다. 사진과 추출 정보는 팀에 저장되며 회의록에서 삭제할 수
-              있습니다.
+              사진과 사진에 기록된 촬영 일시·위치는 팀원과 공유됩니다.
+              회의록에서 사진을 삭제할 수 있습니다.
             </p>
           </section>
         </fieldset>
 
         <p className="form-description">
-          직접 선택한 문서는 서버로 전송되고, 추출한 텍스트를 Gemini가
-          분석합니다. 회의록과 분석 결과는 현재 화면에 보관되며 새로고침하면
-          사라집니다.
+          등록한 회의록과 분석 결과는 같은 팀에서 확인할 수 있습니다.
+          분석을 위해 문서에서 읽은 텍스트를 외부 AI 서비스(Gemini)로 보냅니다.
         </p>
 
         {error && (
@@ -509,11 +476,6 @@ function UploadPage({
             {error}
           </p>
         )}
-
-        <p className="small muted">
-          예시 회의록은 고정된 분석 결과로 화면 흐름을 시연합니다. 직접 선택한
-          파일은 서버에서 텍스트 추출과 AI 분석을 진행합니다.
-        </p>
 
         {uploading && (
           <p className="notice-message" role="status">
@@ -540,7 +502,7 @@ function UploadPage({
             className="button button-primary submit-button"
             disabled={uploading || classifying}
           >
-            {uploading ? "분석 중…" : example ? "예시 분석 시작" : "분석 시작"}
+            {uploading ? "분석 중…" : "등록하고 분석하기"}
           </button>
         </div>
       </form>

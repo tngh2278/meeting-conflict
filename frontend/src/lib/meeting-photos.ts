@@ -44,7 +44,8 @@ async function extractMeetingPhotoMetadata(file: File): Promise<PhotoMetadata> {
     "",
   );
   if (!apiBaseUrl) {
-    throw new Error("백엔드 API 주소 VITE_API_BASE_URL을 확인해 주세요.");
+    if (import.meta.env.DEV) console.error("VITE_API_BASE_URL이 설정되지 않았습니다.");
+    throw new Error("지금은 사진을 등록할 수 없습니다. 잠시 후 다시 시도해 주세요.");
   }
 
   const { data, error } = await supabase.auth.getSession();
@@ -69,7 +70,7 @@ async function extractMeetingPhotoMetadata(file: File): Promise<PhotoMetadata> {
         "사진 분석 응답 시간이 초과됐습니다. 잠시 후 다시 시도해 주세요.",
       );
     }
-    throw new Error("사진 분석 서버에 연결하지 못했습니다.");
+    throw new Error("잠시 연결이 끊겼습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
   }
 
   if (response.status === 401) {
@@ -77,12 +78,16 @@ async function extractMeetingPhotoMetadata(file: File): Promise<PhotoMetadata> {
   }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => null);
-    throw new Error(
-      typeof error?.message === "string"
-        ? error.message
-        : `사진 분석에 실패했습니다. (${response.status})`,
-    );
+    if (import.meta.env.DEV) {
+      console.error("사진 등록 요청 실패", response.status, await response.json().catch(() => null));
+    }
+    if (response.status === 413 || response.status === 415) {
+      throw new Error("10 MB 이하의 JPEG 또는 PNG 사진을 선택해 주세요.");
+    }
+    if (response.status === 400) {
+      throw new Error("사진을 읽을 수 없습니다. 다른 사진을 선택해 주세요.");
+    }
+    throw new Error("사진을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.");
   }
 
   return response.json();
@@ -125,18 +130,18 @@ export async function saveMeetingPhoto(
     contentType: metadata.contentType,
     upsert: false,
   });
-  if (uploadError) throw new Error(uploadError.message);
+  if (uploadError) {
+    if (import.meta.env.DEV) console.error("사진 업로드 실패", uploadError);
+    throw new Error("사진을 저장하지 못했습니다. 다시 시도해 주세요.");
+  }
 
   const { error: saveError } = await supabase
     .from("meeting_photos")
     .insert(photo);
   if (saveError) {
     const { error: cleanupError } = await bucket.remove([path]);
-    throw new Error(
-      cleanupError
-        ? "사진 정보 저장에 실패했고 업로드한 파일을 정리하지 못했습니다."
-        : saveError.message,
-    );
+    if (import.meta.env.DEV) console.error("사진 정보 저장 실패", saveError, cleanupError);
+    throw new Error("사진을 저장하지 못했습니다. 다시 시도해 주세요.");
   }
 
   return photo;
@@ -176,23 +181,42 @@ async function fetchPhotoResource(
     /\/+$/,
     "",
   );
-  if (!apiBaseUrl) throw new Error("백엔드 API 주소를 확인해 주세요.");
+  if (!apiBaseUrl) {
+    if (import.meta.env.DEV) console.error("VITE_API_BASE_URL이 설정되지 않았습니다.");
+    throw new Error("지금은 사진 정보를 가져올 수 없습니다. 잠시 후 다시 시도해 주세요.");
+  }
 
   const { data, error } = await supabase.auth.getSession();
-  if (error || !data.session) throw new Error("로그인이 만료됐습니다.");
+  if (error || !data.session) {
+    throw new Error("로그인이 만료됐습니다. 다시 로그인해 주세요.");
+  }
 
   const headers = new Headers(init?.headers);
   headers.set("Authorization", `Bearer ${data.session.access_token}`);
 
-  return fetch(
-    `${apiBaseUrl}/api/photos/${encodeURIComponent(photoId)}/${resource}`,
-    {
-      ...init,
-      headers,
-      cache: "no-store",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(65_000)]),
-    },
-  );
+  let response: Response;
+  try {
+    response = await fetch(
+      `${apiBaseUrl}/api/photos/${encodeURIComponent(photoId)}/${resource}`,
+      {
+        ...init,
+        headers,
+        cache: "no-store",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(65_000)]),
+      },
+    );
+  } catch (cause) {
+    if (signal.aborted) throw cause;
+    if (cause instanceof DOMException && cause.name === "TimeoutError") {
+      throw new Error("처리 시간이 길어지고 있습니다. 잠시 후 다시 시도해 주세요.");
+    }
+    throw new Error("잠시 연결이 끊겼습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
+  }
+
+  if (response.status === 401) {
+    throw new Error("로그인이 만료됐습니다. 다시 로그인해 주세요.");
+  }
+  return response;
 }
 
 export async function getMeetingPhotoAddress(
@@ -222,14 +246,12 @@ export async function compareMeetingPhotoFaces(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ confirmed: true }),
   });
-  if (response.status === 503) {
-    throw new Error("백엔드의 얼굴 모델 파일과 Supabase 키 설정을 확인해 주세요.");
-  }
   if (response.status === 404) {
     throw new Error("대조할 회의 사진을 찾을 수 없습니다.");
   }
   if (!response.ok) {
-    throw new Error("얼굴 대조에 실패했습니다. 백엔드 로그를 확인해 주세요.");
+    if (import.meta.env.DEV) console.error("얼굴 대조 요청 실패", response.status);
+    throw new Error("얼굴을 비교하지 못했습니다. 잠시 후 다시 시도해 주세요.");
   }
   return response.json();
 }
@@ -239,7 +261,7 @@ export async function getMeetingPhotoFaceReview(
   signal: AbortSignal,
 ): Promise<PhotoFaceResult["faces"] | null> {
   const response = await fetchPhotoResource(photoId, "face-review", signal);
-  if (!response.ok) throw new Error("저장된 검수 결과를 불러오지 못했습니다.");
+  if (!response.ok) throw new Error("저장된 얼굴 확인 결과를 불러오지 못했습니다.");
   return response.json();
 }
 
@@ -256,7 +278,7 @@ export async function saveMeetingPhotoFaceReview(
   if (response.status === 404) {
     throw new Error("회의 사진과 선택한 팀원의 소속을 확인해 주세요.");
   }
-  if (!response.ok) throw new Error("검수 결과를 저장하지 못했습니다. 다시 시도해 주세요.");
+  if (!response.ok) throw new Error("얼굴 확인 결과를 저장하지 못했습니다. 다시 시도해 주세요.");
 }
 
 export async function getMeetingPhotoUrl(path: string) {
@@ -265,7 +287,8 @@ export async function getMeetingPhotoUrl(path: string) {
     .createSignedUrl(path, 3600);
 
   if (error || !data?.signedUrl) {
-    throw new Error(error?.message ?? "사진을 열 수 없습니다.");
+    if (import.meta.env.DEV) console.error("사진 열기 실패", error);
+    throw new Error("사진을 열 수 없습니다.");
   }
 
   return data.signedUrl;
@@ -282,7 +305,10 @@ export async function deleteSavedMeetingPhoto(
     .from(PHOTO_BUCKET)
     .remove([photo.storagePath]);
 
-  if (storageError) throw new Error(storageError.message);
+  if (storageError) {
+    if (import.meta.env.DEV) console.error("사진 삭제 실패", storageError);
+    throw new Error("사진을 삭제하지 못했습니다. 다시 시도해 주세요.");
+  }
 
   const { data, error } = await supabase
     .from("meeting_photos")
@@ -294,9 +320,7 @@ export async function deleteSavedMeetingPhoto(
     .maybeSingle();
 
   if (error || !data) {
-    throw new Error(
-      error?.message ??
-        "사진 정보가 삭제되지 않았습니다. 목록을 확인해 주세요.",
-    );
+    if (import.meta.env.DEV) console.error("사진 정보 삭제 실패", error);
+    throw new Error("사진 정보를 삭제하지 못했습니다. 목록을 새로고침해 확인해 주세요.");
   }
 }

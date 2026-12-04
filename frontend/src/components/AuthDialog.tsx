@@ -39,7 +39,7 @@ export default function AuthDialog({
         return;
       }
       if (password.length < 6) {
-        setMessage("비밀번호는 최소 6자 이상이어야 합니다.");
+        setMessage("비밀번호는 6자 이상이어야 합니다.");
         return;
       }
 
@@ -72,8 +72,6 @@ export default function AuthDialog({
       onClose={onClose}
     >
       <div className="stack">
-        <p className="muted">회의의 기록을 팀의 다음 결정으로 연결하세요.</p>
-
         {mode === "signup" && (
           <label className="field">
             <span>이름</span>
@@ -103,7 +101,7 @@ export default function AuthDialog({
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="최소 6자 이상"
+              placeholder={mode === "signup" ? "6자 이상" : "비밀번호 입력"}
             />
             <button
               type="button"
@@ -155,11 +153,11 @@ export default function AuthDialog({
             : "이미 계정이 있나요? 로그인"}
         </button>
 
-        <p className="small muted">
-          가입 시 입력한 이메일로 인증 메일이 발송될 수 있습니다.
-          Supabase 대시보드 → Authentication → Users에서 가입된 사용자를
-          확인할 수 있습니다.
-        </p>
+        {mode === "signup" && (
+          <p className="small muted">
+            인증 메일을 받으면 링크를 눌러 가입을 완료해 주세요.
+          </p>
+        )}
       </div>
     </Modal>
   );

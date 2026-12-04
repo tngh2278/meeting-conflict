@@ -329,7 +329,7 @@ export function Overview({
           ) : (
             <EmptyState
               title="첫 회의록을 등록해 보세요"
-              description="예시 회의록을 불러오면 검토와 결정 반영 흐름을 확인할 수 있습니다."
+              description="회의록을 등록하면 최근 회의록을 여기에서 확인할 수 있습니다."
               action={
                 <button
                   className="button button-secondary"
@@ -496,7 +496,7 @@ export function MeetingList({
     <>
       <Heading
         title="회의록 저장 공간"
-        description="원본 파일, 추출 결과, 회의 사진과 처리 상태를 한곳에서 확인합니다."
+        description="팀의 회의록과 관련 프로젝트를 확인합니다."
         action={
           <div className="row-actions">
             <button
@@ -897,37 +897,17 @@ export function ReviewPage({
             ? "회의록을 분석하고 있습니다"
             : meeting.status === "failed"
               ? "분석을 완료하지 못했습니다"
-              : "AI 추출 결과 검토"
+              : "분석 결과 검토"
         }
-        description="원문과 비교하여 수정하고, 회의에서 확정한 결정인지 확인합니다."
+        description="원문을 확인하고 결정 내용, 담당자, 마감일을 검토해 주세요."
         action={<StatusBadge status={meeting.status} />}
       />
       {meeting.status === "analyzing" ? (
-        meeting.example ? (
-          <section className="card analysis-state">
-            <div className="spinner" />
-            <h2>예시 분석 흐름 진행 중</h2>
-            <p className="muted">문서 준비 → 결정 후보 추출 → 사용자 검토</p>
-            <p className="small muted">
-              외부 AI를 호출하지 않는 화면 시연입니다.
-            </p>
-            <button
-              className="button button-secondary"
-              onClick={() => onStatus("failed")}
-            >
-              실패 상황 확인
-            </button>
-          </section>
-        ) : (
-          <section className="card analysis-state">
-            <div className="spinner" />
-            <h2>AI가 회의록을 분석하고 있습니다</h2>
-            <p className="muted">
-              결정 사항과 후속 업무를 추출하는 중입니다. 최대 1분 정도 걸릴 수
-              있습니다.
-            </p>
-          </section>
-        )
+        <section className="card analysis-state">
+          <div className="spinner" />
+          <h2>AI가 회의록을 분석하고 있습니다</h2>
+          <p className="muted">결정 사항과 후속 업무를 찾고 있습니다.</p>
+        </section>
       ) : meeting.status === "failed" ? (
         <section className="card analysis-state">
           <span className="failure-symbol">!</span>
@@ -948,14 +928,14 @@ export function ReviewPage({
       ) : meeting.status === "ready" ? (
         <section className="card">
           <EmptyState
-            title="실제 AI 분석은 아직 연결되지 않았습니다"
-            description="원문 탭에서 서버가 추출한 텍스트와 문단을 확인할 수 있습니다. 예시 회의록을 등록하면 AI 분석 이후 화면을 시연할 수 있습니다."
+            title="아직 분석 결과가 없습니다"
+            description="회의록 상세 화면에서 원문을 확인할 수 있습니다."
             action={
               <button
                 className="button button-primary"
                 onClick={() => go("upload")}
               >
-                예시 회의록 등록하기
+                회의록 등록
               </button>
             }
           />
@@ -964,7 +944,7 @@ export function ReviewPage({
         <>
           <div className="notice-message">
             {locked
-              ? "검토 제출이 완료되었습니다. 현재 유효한 결정은 관리자 처리 이후 갱신됩니다."
+              ? "검토 결과를 제출했습니다. 팀 관리자가 확인한 뒤 결정에 반영합니다."
               : "AI가 추출한 내용을 원문과 대조해 검토해 주세요."}
           </div>
           {!locked && decisionCards.length > 0 && (
@@ -1195,19 +1175,11 @@ export function ReviewPage({
           </div>
           {!locked && hasUnclassified && (
             <p className="error-message">
-              회의에서 확정한 항목은 프로젝트를 모두 선택해야 제출할 수
-              있습니다.
+              회의에서 확정한 결정마다 관련 프로젝트를 선택해 주세요.
             </p>
           )}
           <div className="review-footer">
-            <p className="muted">
-              확정 항목{" "}
-              {
-                meeting.candidates.filter((candidate) => candidate.confirmed)
-                  .length
-              }
-              개의 프로젝트 분류를 확인해 제출합니다.
-            </p>
+            {!locked && <p className="muted">검토한 내용을 팀 관리자에게 보냅니다.</p>}
             <div className="row-actions">
               <button
                 className="button button-secondary"

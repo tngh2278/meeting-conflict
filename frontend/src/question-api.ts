@@ -21,7 +21,8 @@ export async function askQuestion(
   const baseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "");
 
   if (!baseUrl) {
-    throw new Error("VITE_API_BASE_URL을 확인해 주세요.");
+    if (import.meta.env.DEV) console.error("VITE_API_BASE_URL이 설정되지 않았습니다.");
+    throw new Error("지금은 답변을 받을 수 없습니다. 잠시 후 다시 질문해 주세요.");
   }
 
   // 현재 로그인한 사용자의 토큰을 가져온다.
@@ -50,7 +51,7 @@ export async function askQuestion(
       throw new Error("답변 시간이 초과됐습니다. 다시 질문해 주세요.");
     }
 
-    throw new Error("백엔드 서버에 연결하지 못했습니다.");
+    throw new Error("잠시 연결이 끊겼습니다. 인터넷 연결을 확인한 뒤 다시 질문해 주세요.");
   }
 
   if (response.status === 401) {
@@ -58,15 +59,13 @@ export async function askQuestion(
   }
 
   if (!response.ok) {
-    const problem = await response.json().catch(() => null);
-
-    throw new Error(
-      typeof problem?.detail === "string"
-        ? problem.detail
-        : typeof problem?.message === "string"
-          ? problem.message
-          : `질의응답 요청에 실패했습니다. (${response.status})`,
-    );
+    if (import.meta.env.DEV) {
+      console.error("AI 질문 요청 실패", response.status, await response.json().catch(() => null));
+    }
+    if (response.status === 429) {
+      throw new Error("질문이 많이 들어오고 있습니다. 잠시 후 다시 질문해 주세요.");
+    }
+    throw new Error("답변을 가져오지 못했습니다. 잠시 후 다시 질문해 주세요.");
   }
 
   return response.json();

@@ -135,14 +135,7 @@ function readRoute() {
 }
 
 function meetingError(message: string, error: unknown) {
-  if (
-    error &&
-    typeof error === "object" &&
-    "message" in error &&
-    typeof error.message === "string"
-  ) {
-    return `${message}: ${error.message}`;
-  }
+  if (import.meta.env.DEV) console.error(message, error);
   return message;
 }
 
@@ -269,7 +262,7 @@ export default function App() {
       .catch((err: unknown) => {
         if (cancelled) return;
         setTeamsError(
-          err instanceof Error ? err.message : "팀 목록을 불러오지 못했습니다.",
+          meetingError("팀 목록을 불러오지 못했습니다. 다시 시도해 주세요.", err),
         );
       })
       .finally(() => {
@@ -772,7 +765,7 @@ export default function App() {
     setToast(
       photoError ??
         (draft.example
-          ? "예시 분석 흐름을 시작했습니다."
+          ? "분석 결과를 확인해 주세요."
           : draft.analysis
             ? `AI 분석이 완료됐습니다. 결정 ${candidates.filter((item) => item.kind !== "action_item").length}건과 후속 업무 ${candidates.filter((item) => item.kind === "action_item").length}건을 검토해 주세요.`
             : "분석에 실패해 원본을 저장했습니다. 회의록 화면에서 분석을 다시 요청할 수 있습니다."),
@@ -926,7 +919,12 @@ export default function App() {
         go("meetings");
       }
     } catch (error) {
-      setToast(meetingError("회의록 삭제 실패", error));
+      const hasActiveDecision = error && typeof error === "object" && "code" in error && error.code === "23514";
+      setToast(
+        hasActiveDecision
+          ? "현재 결정이 연결된 회의록은 삭제할 수 없습니다."
+          : meetingError("회의록을 삭제하지 못했습니다. 다시 시도해 주세요.", error),
+      );
     } finally {
       setDeletingMeetingId(null);
     }
@@ -1230,9 +1228,7 @@ export default function App() {
       setToast("새 팀을 만들었습니다. 이 팀의 관리자로 시작합니다.");
     } catch (err: unknown) {
       setToast(
-        err instanceof Error
-          ? `팀 생성 실패: ${err.message}`
-          : "팀 생성에 실패했습니다.",
+        meetingError("팀을 만들지 못했습니다. 다시 시도해 주세요.", err),
       );
     }
   }
@@ -1269,9 +1265,7 @@ export default function App() {
       const refreshed = await fetchMyTeams().catch(() => teams);
       setTeams(refreshed);
       setToast(
-        err instanceof Error
-          ? `역할 변경 실패: ${err.message}`
-          : "역할 변경에 실패했습니다.",
+        meetingError("팀원 역할을 바꾸지 못했습니다. 다시 시도해 주세요.", err),
       );
     }
   }
@@ -1288,65 +1282,35 @@ export default function App() {
         />
       )}
       {dialog === "help" && (
-        <Modal title="로딩중 이용 안내" wide onClose={() => setDialog(null)}>
+        <Modal title="이용 안내" wide onClose={() => setDialog(null)}>
           <div className="stack">
-            <p className="notice-message">
-              회원가입·로그인·팀 관리와 회의록·결정·업무·알림은 Supabase에
-              연결되어 실제 저장됩니다. 직접 선택한 PDF·TXT는 서버에서 결정
-              사항과 후속 업무를 분석하고 원문과 함께 확인할 수 있습니다. 회의
-              사진은 아직 화면 시연용입니다.
-            </p>
             <ol className="help-steps">
               <li>
-                <strong>일반 팀원으로 시작</strong>
-                <p>
-                  회의록 등록에서 ‘예시 회의록 불러오기’를 선택하고 분석 흐름을
-                  확인합니다.
-                </p>
+                <strong>회의록 등록</strong>
+                <p>PDF 또는 TXT 파일을 올리면 AI가 결정 사항과 후속 업무를 정리합니다.</p>
               </li>
               <li>
-                <strong>결정 후보 검수·제출</strong>
-                <p>
-                  원문을 확인하고 담당자·마감일·확정 여부를 검수합니다.
-                  제안·논의는 비교 대상에서 제외됩니다.
-                </p>
+                <strong>분석 결과 검토</strong>
+                <p>원문을 확인하고 결정 내용, 담당자, 마감일을 수정한 뒤 제출합니다.</p>
               </li>
               <li>
-                <strong>관리자로 결정 처리</strong>
-                <p>
-                  관리자 권한을 받은 팀에 들어가면 처리 대기의 후보를 비교하고
-                  사유를 남겨 최종 반영할 수 있습니다.
-                </p>
+                <strong>결정 반영</strong>
+                <p>팀 관리자가 기존 결정과 비교하고 반영 여부를 결정합니다.</p>
               </li>
               <li>
-                <strong>원문·사진 확인</strong>
-                <p>
-                  원문 근거 팝업의 강조 표시와 회의 사진 탭의 얼굴·촬영
-                  일시·위치 화면을 확인합니다.
-                </p>
+                <strong>회의 사진 확인</strong>
+                <p>첨부한 사진의 촬영 정보와 얼굴 확인 결과는 회의록에서 볼 수 있습니다.</p>
               </li>
             </ol>
-            <div className="subtle-panel">
-              <p>
-                지원 선택 형식: PDF·TXT 최대 10 MB, 회의 사진 원본 JPEG 최대 10
-                MB.
-              </p>
-              <p className="small muted">
-                예시 사진은 실제 인물이 없는 배치 그림입니다. 직접 선택한
-                파일에는 가짜 분석 결과를 생성하지 않습니다. 새로고침하면 모든
-                시연 변경 사항이 초기화됩니다.
-              </p>
-            </div>
+            <p className="small muted">
+              회의록은 PDF·TXT, 회의 사진은 JPEG·PNG를 지원합니다. 파일당 최대 10 MB입니다.
+            </p>
           </div>
         </Modal>
       )}
       {dialog === "logout" && (
         <Modal title="로그아웃할까요?" onClose={() => setDialog(null)}>
           <div className="stack">
-            <p>
-              로그아웃해도 팀·회의록·결정 데이터는 Supabase에 저장되어 다음
-              로그인 시 그대로 불러옵니다.
-            </p>
             <div className="row-actions">
               <button
                 className="button button-secondary"
@@ -1369,7 +1333,7 @@ export default function App() {
         </Modal>
       )}
       {dialog === "teams" && user && (
-        <Modal title="워크스페이스 선택" onClose={() => setDialog(null)}>
+        <Modal title="팀 선택" onClose={() => setDialog(null)}>
           <div className="stack">
             {teams
               .filter((team) =>
@@ -1516,9 +1480,7 @@ export default function App() {
                         setToast(`${invitation.teamName} 팀에 참여했습니다.`);
                       } catch (err: unknown) {
                         setToast(
-                          err instanceof Error
-                            ? `수락 실패: ${err.message}`
-                            : "수락에 실패했습니다.",
+                          meetingError("팀 초대를 수락하지 못했습니다. 다시 시도해 주세요.", err),
                         );
                       }
                     }}
@@ -1533,9 +1495,7 @@ export default function App() {
                         setToast("초대를 거절했습니다.");
                       } catch (err: unknown) {
                         setToast(
-                          err instanceof Error
-                            ? `거절 실패: ${err.message}`
-                            : "거절에 실패했습니다.",
+                          meetingError("팀 초대를 거절하지 못했습니다. 다시 시도해 주세요.", err),
                         );
                       }
                     }}
@@ -1640,7 +1600,6 @@ export default function App() {
           </header>
           <main className="landing-main">
             <section className="landing-copy">
-              <span className="eyebrow">TEAM DECISION WORKSPACE</span>
               <h1>
                 회의의 결정을,
                 <br />
@@ -1673,12 +1632,12 @@ export default function App() {
             </section>
             <section
               className="landing-preview"
-              aria-label="결정 검토 화면 예시"
+              aria-label="결정 검토 화면 미리보기"
             >
               <div className="preview-topline">
                 <span className="preview-dot" />
                 <span>서비스 기획팀 / 결정 검토</span>
-                <span className="badge badge-gray">예시</span>
+                <span className="badge badge-gray">화면 미리보기</span>
               </div>
               <div className="preview-paper">
                 <p className="small muted">10.13 행사 준비 회의</p>
@@ -1717,10 +1676,6 @@ export default function App() {
               </div>
             </section>
           </main>
-          <footer className="landing-footer">
-            <p>회의록 · 결정 사항 · 회의 사진을 하나의 기록으로</p>
-            <span>로딩중 · 캡스톤 디자인</span>
-          </footer>
         </div>
         {commonDialogs}
       </>
@@ -1810,7 +1765,7 @@ export default function App() {
                       authUser &&
                       refreshTeamsAndInvitations().catch((e: unknown) =>
                         setTeamsError(
-                          e instanceof Error ? e.message : String(e),
+                          meetingError("팀 목록을 불러오지 못했습니다. 다시 시도해 주세요.", e),
                         ),
                       )
                     }
@@ -1884,7 +1839,7 @@ export default function App() {
             <p className="breadcrumb">워크스페이스 / {activeTeam.name}</p>
             <div className="topbar-actions">
               {teamsLoading && (
-                <span className="small muted">팀 동기화 중…</span>
+                <span className="small muted">팀 정보 불러오는 중…</span>
               )}
               <button
                 className="text-button"
@@ -2141,9 +2096,7 @@ export default function App() {
                     const refreshed = await fetchMyTeams().catch(() => teams);
                     setTeams(refreshed);
                     setToast(
-                      err instanceof Error
-                        ? `초대 실패: ${err.message}`
-                        : "초대에 실패했습니다.",
+                      meetingError("팀원을 초대하지 못했습니다. 다시 시도해 주세요.", err),
                     );
                   }
                 }}
@@ -2174,9 +2127,7 @@ export default function App() {
                     const refreshed = await fetchMyTeams().catch(() => teams);
                     setTeams(refreshed);
                     setToast(
-                      err instanceof Error
-                        ? `제거 실패: ${err.message}`
-                        : "제거에 실패했습니다.",
+                      meetingError("팀원을 제거하지 못했습니다. 다시 시도해 주세요.", err),
                     );
                   }
                 }}
@@ -2199,9 +2150,7 @@ export default function App() {
                     }
                   } catch (err: unknown) {
                     setToast(
-                      err instanceof Error
-                        ? `탈퇴 실패: ${err.message}`
-                        : "탈퇴에 실패했습니다.",
+                      meetingError("팀에서 나가지 못했습니다. 다시 시도해 주세요.", err),
                     );
                   }
                 }}
@@ -2210,10 +2159,6 @@ export default function App() {
             {route.page === "profile" && (
               <ProfilePage key={user.id} user={user} />
             )}
-            <footer className="workspace-footer">
-              팀·회의록·결정·업무·알림은 Supabase에 저장됩니다 · 회의 사진은
-              아직 화면 시연 데이터입니다
-            </footer>
           </main>
         </div>
       </div>

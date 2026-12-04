@@ -129,7 +129,7 @@ export function DecisionsPage({
     <>
       <Heading
         title="결정 사항"
-        description="검토가 끝난 후보를 비교하고, 현재 유효한 결정과 변경 이력을 확인합니다."
+        description="제출된 결정과 현재 결정, 변경 이력을 확인합니다."
       />
       <div className="tabs" role="tablist" aria-label="결정 상태">
         <button
@@ -137,7 +137,7 @@ export function DecisionsPage({
           aria-selected={tab === "pending"}
           onClick={() => setTab("pending")}
         >
-          처리 대기 <span>{pending.length}</span>
+          관리자 확인 대기 <span>{pending.length}</span>
         </button>
         <button
           role="tab"
@@ -151,7 +151,7 @@ export function DecisionsPage({
           aria-selected={tab === "current"}
           onClick={() => setTab("current")}
         >
-          현재 유효 <span>{decisions.length}</span>
+          현재 결정 <span>{decisions.length}</span>
         </button>
         <button
           role="tab"
@@ -216,7 +216,7 @@ export function DecisionsPage({
               <section className="card">
                 <EmptyState
                   title="관리자 확인을 기다리는 결정이 없습니다"
-                  description="회의록의 추출 결과를 검토 제출하면 확정 항목이 여기에 표시됩니다."
+                  description="회의록 검토를 마치고 제출한 결정이 여기에 표시됩니다."
                   action={
                     <button
                       className="button button-secondary"
@@ -327,7 +327,7 @@ export function DecisionsPage({
           {!decisions.length && (
             <EmptyState
               title="반영된 결정이 없습니다"
-              description="검토와 관리자 처리가 끝나면 현재 유효한 결정이 표시됩니다."
+              description="팀 관리자가 반영한 결정이 여기에 표시됩니다."
             />
           )}
         </section>
@@ -500,9 +500,7 @@ export function TasksPage({
         }
       />
       <p className="page-note">
-        D-Day는 오늘 날짜를 기준으로 계산됩니다. 연결된 결정이 새 결정으로
-        교체되면 업무에 “재검토 필요” 표시가 나타나고, 재검토를 마치면 표시를
-        지울 수 있습니다.
+        결정이 바뀌어 ‘재검토 필요’가 표시되면 업무를 확인한 뒤 ‘재검토 완료’를 눌러 주세요.
       </p>
       <section className="card table-card">
         <div className="table-scroll">
@@ -704,19 +702,17 @@ export function ChatPage({
   return (
     <>
       <Heading
-        title="근거 기반 AI 질문"
+        title="AI 질문"
         description="등록한 회의록에 대해 질문하고 원문 근거를 확인합니다."
       />
 
       <div className="notice-message">
-        실제 업로드한 회의록의 원문을 기준으로 답변합니다. 대화 기록은 현재
-        화면에서만 유지됩니다.
+        회의록을 바탕으로 답변합니다. 화면을 나가면 질문과 답변이 사라집니다.
       </div>
 
       {!sources.length && (
         <p className="notice-message">
-          먼저 실제 PDF·TXT 회의록을 업로드하고 분석을 완료해 주세요. 예시
-          회의록은 질문 대상에 포함되지 않습니다.
+          회의록을 등록하고 분석이 끝나면 질문할 수 있습니다.
         </p>
       )}
 
@@ -871,9 +867,8 @@ export function TeamPage({
       setResult(found);
       setHasSearched(true);
     } catch (err: unknown) {
-      setSearchError(
-        err instanceof Error ? err.message : "검색 중 오류가 발생했습니다.",
-      );
+      if (import.meta.env.DEV) console.error("팀원 검색 실패", err);
+      setSearchError("잠시 후 다시 검색해 주세요.");
       setResult(null);
       setHasSearched(true);
     } finally {
@@ -899,7 +894,7 @@ export function TeamPage({
     <>
       <Heading
         title="팀 관리"
-        description="가입된 사용자를 팀에 초대하고, 역할별 접근 권한을 관리합니다."
+        description="팀원을 초대하고 역할을 관리합니다."
         action={
           <div className="row-actions">
             <button className="button button-secondary" onClick={onCreate}>
@@ -925,7 +920,6 @@ export function TeamPage({
       <div className="card stack">
         <div className="row-between">
           <div>
-            <span className="small muted">WORKSPACE</span>
             <h2>{team.name}</h2>
           </div>
           <span className="badge">팀원 {team.members.length}명</span>
@@ -1161,15 +1155,14 @@ export function TeamPage({
           <div className="stack">
             <p>
               <strong>{team.name}</strong> 팀에서 나갑니다. 이 팀의
-              회의록·결정·업무 데이터는 팀에 남아 있으며, 다시 초대받아 수락해야
-              볼 수 있습니다.
+              회의록·결정·업무는 다시 초대받고 수락하면 볼 수 있습니다.
             </p>
             {role === "admin" &&
               team.members.filter((member) => member.role === "admin")
                 .length === 1 && (
                 <p className="notice-message">
-                  현재 회원님이 이 팀의 유일한 관리자입니다. 다른 팀원을
-                  관리자로 지정한 뒤 나가거나, 팀을 삭제해야 합니다.
+                  현재 이 팀의 관리자가 한 명뿐입니다. 다른 팀원을 관리자로 지정한 뒤
+                  다시 시도해 주세요.
                 </p>
               )}
             <div className="row-actions">
@@ -1269,8 +1262,8 @@ export function ProfilePage({ user }: { user: Member }) {
   return (
     <>
       <Heading
-        title="내 정보·얼굴 정보 관리"
-        description="기준 얼굴 사진과 처리 동의를 관리합니다."
+        title="내 정보"
+        description="내 프로필과 얼굴 대조용 사진을 관리합니다."
       />
       <div className="profile-grid">
         <section className="card stack">
@@ -1293,10 +1286,10 @@ export function ProfilePage({ user }: { user: Member }) {
         </section>
 
         <section className="card stack">
-          <h2>얼굴 정보 처리 동의</h2>
+          <h2>얼굴 대조용 사진</h2>
           <p>
-            같은 팀의 회의 사진에서 본인의 일치 후보를 찾는 용도로 사용합니다.
-            기준 사진은 동의를 철회할 때까지 보관합니다.
+            이 사진은 같은 팀의 회의 사진에서 내 얼굴을 찾는 데 사용합니다.
+            동의를 철회하면 등록한 기준 사진을 삭제합니다.
           </p>
           <label className="check-line">
             <input
@@ -1362,7 +1355,7 @@ export function ProfilePage({ user }: { user: Member }) {
           }}
         >
           <div className="stack">
-            <p>등록한 기준 얼굴 사진을 삭제합니다.</p>
+            <p>기준 사진을 삭제하면 이후 얼굴 대조에서 제외됩니다. 이미 저장한 얼굴 확인 결과는 해당 회의록에서 확인할 수 있습니다.</p>
             {error && (
               <p className="error-message" role="alert">
                 {error}

@@ -136,7 +136,7 @@ export default function MeetingPhotoFaceReview({
           disabled={busy}
           onChange={(event) => setConsent(event.target.checked)}
         />
-        사진 속 인물에게 얼굴 대조와 검수 결과 저장 목적을 알리고 동의를 받았습니다.
+        사진 속 인물에게 얼굴을 비교하고 확인 결과를 팀에 저장하는 것에 동의를 받았습니다.
       </label>
       <button
         type="button"
@@ -147,9 +147,9 @@ export default function MeetingPhotoFaceReview({
         {comparing ? "얼굴 대조 중…" : result ? "다시 대조" : "얼굴 대조 시작"}
       </button>
       {error && <p className="error-message" role="alert">{error}</p>}
-      {loadingReview && <p className="small muted">검수 결과를 불러오는 중…</p>}
+      {loadingReview && <p className="small muted">확인 결과를 불러오는 중…</p>}
       {shouldRestore && !loadingReview && !review && !error && (
-        <p className="small muted">저장된 얼굴별 검수 결과가 없습니다.</p>
+        <p className="small muted">저장된 얼굴 확인 결과가 없습니다.</p>
       )}
       {review && (
         <div className="stack">
@@ -157,15 +157,14 @@ export default function MeetingPhotoFaceReview({
             <p>사진에서 얼굴을 찾지 못했습니다.</p>
           ) : (
             <p className="small muted">
-              {comparison && `비교 가능한 기준 사진 ${comparison.referenceUserIds.length}장. `}
-              얼굴별로 팀원을 선택하거나 미확인으로 남겨 주세요.
+              얼굴마다 팀원을 선택하거나 미확인으로 남겨 주세요.
             </p>
           )}
           {review.result.faces.length > 0 && comparison?.referenceUserIds.length === 0 && (
             <p className="small muted">
               {comparison.registeredReferenceCount === 0
-                ? "이 팀에 등록된 기준 사진이 없습니다."
-                : "등록된 기준 사진에서 비교할 얼굴 한 명을 확인하지 못했습니다."}
+                ? "팀원이 내 정보에서 기준 사진을 등록하면 얼굴을 비교할 수 있습니다."
+                : "기준 사진에 얼굴이 한 명만 선명하게 나오도록 바꿔 주세요."}
             </p>
           )}
           {previewUrl && review.result.faces.length > 0 && (
@@ -176,7 +175,7 @@ export default function MeetingPhotoFaceReview({
                   key={index}
                   type="button"
                   className="face-review-box"
-                  aria-label={`얼굴 ${index + 1} 판정 선택`}
+                  aria-label={`얼굴 ${index + 1} 팀원 선택`}
                   disabled={busy}
                   style={{
                     left: `${bounds.x * 100}%`,
@@ -214,7 +213,7 @@ export default function MeetingPhotoFaceReview({
                   onChange={(event) => choose(index, event.target.value || null)}
                 >
                   <option value="pending" disabled>
-                    {chosen && !names.has(chosen) ? "현재 팀에 없는 멤버" : "판정 선택"}
+                    {chosen && !names.has(chosen) ? "현재 팀에 없는 팀원" : "팀원 선택"}
                   </option>
                   <option value="">미확인</option>
                   {members.map((member) => (
@@ -225,18 +224,18 @@ export default function MeetingPhotoFaceReview({
             );
           })}
           {!!missing?.length && (
-            <p className="small muted">자동 대조에서 후보가 없는 팀원 · {missing.join(", ")}</p>
+            <p className="small muted">일치 후보가 나오지 않은 팀원 · {missing.join(", ")}</p>
           )}
           {review.result.faces.length > 0 && (
             <div className="row-between">
-              <p className="small muted">확정한 검수 결과는 팀의 회의록에 저장됩니다.</p>
+              <p className="small muted">저장한 얼굴 확인 결과는 같은 팀원이 볼 수 있습니다.</p>
               <button
                 type="button"
                 className="button button-primary"
                 disabled={busy || !canFinish || photo.reviewed}
                 onClick={() => void finishReview()}
               >
-                {saving ? "저장 중…" : photo.reviewed ? "검수 완료됨" : "검수 완료"}
+                {saving ? "저장 중…" : photo.reviewed ? "저장됨" : "확인 결과 저장"}
               </button>
             </div>
           )}
