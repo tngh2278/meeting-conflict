@@ -199,6 +199,33 @@ public class MeetingAnalysisService {
             ModelResult result = json.readValue(output.toString(), ModelResult.class);
             return result;
         } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 400) {
+                var logger = org.slf4j.LoggerFactory.getLogger(MeetingAnalysisService.class);
+                try {
+                    JsonNode error = json.readTree(exception.getResponseBodyAsString()).path("error");
+                    List<String> reasons = new ArrayList<>();
+                    for (JsonNode detail : error.path("details")) {
+                        String reason = detail.path("reason").asString("");
+                        if (!reason.isBlank()) {
+                            reasons.add(reason);
+                        }
+                    }
+
+                    // 테스트 문장일 때만 Gemini의 상세 오류를 기록한다.
+                    JsonNode input = json.readTree(inputJson);
+                    String sample = "미나는 프로젝트 검수 완료일을 2026년 12월 4일까지로 정했다.";
+                    boolean testSample = input.size() == 1
+                            && sample.equals(input.path(0).path("text").asString("").strip());
+                    String message = testSample
+                            ? error.path("message").asString("").replace(apiKey, "[redacted]")
+                            : "";
+
+                    logger.warn("Gemini analyze 400 status={} reasons={} message={}",
+                            error.path("status").asString("UNKNOWN"), reasons, message);
+                } catch (JacksonException ignored) {
+                    logger.warn("Gemini analyze 400: error body is not JSON");
+                }
+            }
 
             if (exception.getStatusCode().value() == 429) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Gemini 요청 한도에 도달했습니다.");
