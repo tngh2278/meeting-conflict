@@ -8,7 +8,6 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -65,16 +64,14 @@ public class DecisionComparisonService {
     private final JsonNode responseSchema;
     private final RestClient gemini;
 
-    public DecisionComparisonService(@Value("${GEMINI_API_KEY:}") String apiKey, JsonMapper json) {
+    public DecisionComparisonService(
+            @Value("${GEMINI_API_KEY:}") String apiKey,
+            JsonMapper json,
+            RestClient gemini) {
         this.apiKey = apiKey;
         this.json = json;
         this.responseSchema = json.readTree(RESPONSE_SCHEMA);
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(5_000);
-        factory.setReadTimeout(60_000);
-        this.gemini = RestClient.builder()
-                .baseUrl("https://generativelanguage.googleapis.com")
-                .requestFactory(factory).build();
+        this.gemini = gemini;
     }
 
     public Result compare(Request request) {

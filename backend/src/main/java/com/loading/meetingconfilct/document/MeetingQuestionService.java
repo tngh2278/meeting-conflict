@@ -65,19 +65,12 @@ public class MeetingQuestionService {
 
     public MeetingQuestionService(
             @Value("${GEMINI_API_KEY:}") String apiKey,
-            JsonMapper json) {
+            JsonMapper json,
+            RestClient gemini) {
         this.apiKey = apiKey;
         this.json = json;
         this.responseSchema = json.readTree(RESPONSE_SCHEMA);
-
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(5_000);
-        factory.setReadTimeout(60_000);
-
-        this.gemini = RestClient.builder()
-                .baseUrl("https://generativelanguage.googleapis.com")
-                .requestFactory(factory)
-                .build();
+        this.gemini = gemini;
     }
 
     public Answer ask(QuestionRequest request) {
