@@ -83,7 +83,7 @@ export type MeetingPhoto = {
   addressStatus?: "found" | "missing-gps" | "not-found" | "error";
   faces: FaceMatch[];
   faceReview?: {
-    result: PhotoFaceResult;
+    result: PhotoFaceResult | Pick<PhotoFaceResult, "faces">;
     choices: Array<string | null | undefined>;
   };
 };

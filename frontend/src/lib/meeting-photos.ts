@@ -168,7 +168,7 @@ export type PhotoAddressResult = {
 
 async function fetchPhotoResource(
   photoId: string,
-  resource: "address" | "map" | "face-matches",
+  resource: "address" | "map" | "face-matches" | "face-review",
   signal: AbortSignal,
   init?: RequestInit,
 ): Promise<Response> {
@@ -232,6 +232,31 @@ export async function compareMeetingPhotoFaces(
     throw new Error("얼굴 대조에 실패했습니다. 백엔드 로그를 확인해 주세요.");
   }
   return response.json();
+}
+
+export async function getMeetingPhotoFaceReview(
+  photoId: string,
+  signal: AbortSignal,
+): Promise<PhotoFaceResult["faces"] | null> {
+  const response = await fetchPhotoResource(photoId, "face-review", signal);
+  if (!response.ok) throw new Error("저장된 검수 결과를 불러오지 못했습니다.");
+  return response.json();
+}
+
+export async function saveMeetingPhotoFaceReview(
+  photoId: string,
+  faces: PhotoFaceResult["faces"],
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetchPhotoResource(photoId, "face-review", signal, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(faces),
+  });
+  if (response.status === 404) {
+    throw new Error("회의 사진과 선택한 팀원의 소속을 확인해 주세요.");
+  }
+  if (!response.ok) throw new Error("검수 결과를 저장하지 못했습니다. 다시 시도해 주세요.");
 }
 
 export async function getMeetingPhotoUrl(path: string) {
