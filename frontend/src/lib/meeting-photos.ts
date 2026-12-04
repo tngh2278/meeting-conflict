@@ -1,4 +1,4 @@
-import type { MeetingPhoto } from "../demo-data";
+import type { MeetingPhoto, PhotoFaceResult } from "../demo-data";
 import { supabase } from "./supabaseClient";
 
 const PHOTO_BUCKET = "meeting-photos";
@@ -164,12 +164,6 @@ export function toMeetingPhoto(row: MeetingPhotoRow): MeetingPhoto {
 export type PhotoAddressResult = {
   status: "found" | "missing-gps" | "not-found" | "error";
   address: string | null;
-};
-
-export type PhotoFaceResult = {
-  registeredReferenceCount: number;
-  referenceUserIds: string[];
-  faces: { userId: string | null }[];
 };
 
 async function fetchPhotoResource(

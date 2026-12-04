@@ -57,6 +57,15 @@ export type Candidate = {
   reason?: string;
 };
 export type FaceMatch = { id: string; name: string; confirmed: boolean };
+export type PhotoFaceResult = {
+  registeredReferenceCount: number;
+  referenceUserIds: string[];
+  faces: {
+    userId: string | null;
+    bounds?: { x: number; y: number; width: number; height: number };
+  }[];
+};
+
 export type MeetingPhoto = {
   id: string;
   name: string;
@@ -73,6 +82,10 @@ export type MeetingPhoto = {
   storagePath?: string;
   addressStatus?: "found" | "missing-gps" | "not-found" | "error";
   faces: FaceMatch[];
+  faceReview?: {
+    result: PhotoFaceResult;
+    choices: Array<string | null | undefined>;
+  };
 };
 export type Meeting = {
   id: string;

@@ -105,7 +105,7 @@ public class MeetingPhotoFaceController {
                     HttpStatus.NOT_FOUND, "저장된 회의 사진을 찾을 수 없습니다.");
         }
 
-        List<float[]> faces = matcher.features(image);
+        var faces = matcher.detect(image);
         Map<UUID, float[]> references = new LinkedHashMap<>();
         List<UUID> members = faces.isEmpty() ? List.of()
                 : db.sql(FIND_REFERENCES)
@@ -117,12 +117,13 @@ public class MeetingPhotoFaceController {
             byte[] reference = download("face-references", member + "/reference.jpg");
             if (reference == null) continue;
 
-            List<float[]> features = matcher.features(reference);
-            if (features.size() == 1) references.put(member, features.getFirst());
+            var features = matcher.detect(reference);
+            if (features.size() == 1) references.put(member, features.getFirst().vector());
         }
 
         List<FaceCandidate> candidates = faces.stream()
-                .map(face -> new FaceCandidate(PhotoFaceMatcher.bestMatch(face, references)))
+                .map(face -> new FaceCandidate(
+                        PhotoFaceMatcher.bestMatch(face.vector(), references), face.bounds()))
                 .toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new MatchResult(members.size(), List.copyOf(references.keySet()), candidates));
@@ -153,7 +154,7 @@ public class MeetingPhotoFaceController {
 
     private record Photo(UUID teamId, UUID meetingId, String storagePath) {}
     public record Consent(boolean confirmed) {}
-    public record FaceCandidate(UUID userId) {}
+    public record FaceCandidate(UUID userId, PhotoFaceMatcher.FaceBounds bounds) {}
     public record MatchResult(
             int registeredReferenceCount, List<UUID> referenceUserIds, List<FaceCandidate> faces) {}
 }

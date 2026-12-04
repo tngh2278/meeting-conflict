@@ -545,34 +545,36 @@ export default function MeetingPhotos({
             ) : (
               <MeetingPhotoFaceReview
                 key={selected.id}
-                photoId={selected.id}
+                photo={selected}
                 members={members}
+                previewUrl={previewUrl}
+                onChange={onChange}
               />
             )}
-            <div className="row-between">
-              <p className="small muted">
-                검수 결과는 현재 화면에서만 보관됩니다.
-              </p>
-              <button
-                className="button button-primary"
-                onClick={() =>
-                  onChange({
-                    ...selected,
-                    reviewed: true,
-                    faces: selected.faces.map((face) => ({
-                      ...face,
-                      confirmed: true,
-                    })),
-                  })
-                }
-              >
-                {selected.reviewed
-                  ? "검수 완료"
-                  : selected.example
-                    ? "사진 검수 결과 저장"
-                    : "원본 확인 완료"}
-              </button>
-            </div>
+            {selected.example && (
+              <div className="row-between">
+                <p className="small muted">
+                  검수 결과는 현재 화면에서만 보관됩니다.
+                </p>
+                <button
+                  className="button button-primary"
+                  onClick={() =>
+                    onChange({
+                      ...selected,
+                      reviewed: true,
+                      faces: selected.faces.map((face) => ({
+                        ...face,
+                        confirmed: true,
+                      })),
+                    })
+                  }
+                >
+                  {selected.reviewed
+                    ? "검수 완료"
+                    : "사진 검수 결과 저장"}
+                </button>
+              </div>
+            )}
           </section>
           {expanded && (
             <Modal

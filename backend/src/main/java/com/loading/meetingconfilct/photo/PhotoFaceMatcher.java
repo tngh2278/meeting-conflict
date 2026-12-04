@@ -43,7 +43,7 @@ class PhotoFaceMatcher {
     }
 
     // YuNet은 사진 크기에 맞춰 설정을 바꾸므로 한 번에 한 장씩 처리한다.
-    synchronized List<float[]> features(byte[] bytes) {
+    synchronized List<DetectedFace> detect(byte[] bytes) {
         if (!readableImage(bytes)) return List.of();
         loadModels();
 
@@ -63,7 +63,7 @@ class PhotoFaceMatcher {
                 // 얼굴이 화면을 크게 채운 사진은 크기를 줄여 다시 검출한다.
                 work = detectFaces(image, smaller, faces, RETRY_MAX_SIDE);
             }
-            List<float[]> result = new ArrayList<>();
+            List<DetectedFace> result = new ArrayList<>();
 
             for (int i = 0; i < faces.rows(); i++) {
                 Mat row = faces.row(i);
@@ -73,7 +73,7 @@ class PhotoFaceMatcher {
                     Core.normalize(feature, feature);
                     float[] vector = new float[(int) feature.total()];
                     feature.get(0, 0, vector);
-                    result.add(vector);
+                    result.add(new DetectedFace(vector, relativeBounds(row, work)));
                 } finally {
                     row.release();
                 }
@@ -89,6 +89,19 @@ class PhotoFaceMatcher {
             input.release();
         }
     }
+
+    private static FaceBounds relativeBounds(Mat row, Mat image) {
+        float[] rectangle = new float[4];
+        row.get(0, 0, rectangle);
+        double left = Math.clamp(rectangle[0] / image.cols(), 0, 1);
+        double top = Math.clamp(rectangle[1] / image.rows(), 0, 1);
+        double right = Math.clamp((rectangle[0] + rectangle[2]) / image.cols(), 0, 1);
+        double bottom = Math.clamp((rectangle[1] + rectangle[3]) / image.rows(), 0, 1);
+        return new FaceBounds(left, top, right - left, bottom - top);
+    }
+
+    record DetectedFace(float[] vector, FaceBounds bounds) {}
+    public record FaceBounds(double x, double y, double width, double height) {}
 
     private Mat detectFaces(Mat image, Mat smaller, Mat faces, int maxSide) {
         int longest = Math.max(image.rows(), image.cols());
