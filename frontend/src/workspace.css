@@ -307,6 +307,21 @@ td {
 td .badge {
   margin: 4px 0;
 }
+.meeting-project-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 96px;
+  max-width: 240px;
+}
+.meeting-project-names .badge {
+  box-sizing: border-box;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 td select {
   min-width: 112px;
 }
@@ -836,6 +851,41 @@ mark {
   border-bottom: 1px solid var(--line);
   padding: 10px 0 18px;
 }
+.face-review-photo {
+  position: relative;
+  width: min(100%, 640px);
+  margin-inline: auto;
+}
+.face-review-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 7px;
+}
+.face-review-box {
+  position: absolute;
+  padding: 0;
+  border: 2px solid #f5c44d;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.face-review-box span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1px 5px;
+  background: #1f3028;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.face-review-box:hover,
+.face-review-box:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 .face-description {
   flex: 1;
 }

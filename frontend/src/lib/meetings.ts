@@ -98,6 +98,17 @@ export async function createTeamProject(
   return { id: data.project_id, teamId, name: data.name };
 }
 
+export async function deleteTeamProject(
+  teamId: string,
+  projectId: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("delete_meeting_project_after_cleanup", {
+    p_team_id: teamId,
+    p_project_id: projectId,
+  });
+  if (error) throw error;
+}
+
 // 원문과 검토 후보를 함께 복원해 새로고침 직후에도 질문과 결정 처리를 할 수 있게 한다.
 export async function fetchTeamMeetings(teamId: string): Promise<Meeting[]> {
   const { data, error } = await supabase.rpc("fetch_team_meetings", {
