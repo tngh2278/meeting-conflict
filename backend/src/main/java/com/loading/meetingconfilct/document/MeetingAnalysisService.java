@@ -77,7 +77,11 @@ public class MeetingAnalysisService {
     private final JsonNode responseSchema;
     private final RestClient gemini;
 
-    public MeetingAnalysisService(@Value("${GEMINI_API_KEY:}") String apiKey, JsonMapper json) {
+    public MeetingAnalysisService(
+            @Value("${GEMINI_API_KEY:}") String apiKey,
+            @Value("${GEMINI_ANALYSIS_GATEWAY_URL:}") String gatewayUrl,
+            @Value("${GEMINI_ANALYSIS_GATEWAY_TOKEN:}") String gatewayToken,
+            JsonMapper json) {
         this.apiKey = apiKey;
         this.json = json;
         this.responseSchema = json.readTree(RESPONSE_SCHEMA);
@@ -85,10 +89,18 @@ public class MeetingAnalysisService {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(5_000);
         requestFactory.setReadTimeout(60_000);
-        this.gemini = RestClient.builder()
-                .baseUrl("https://generativelanguage.googleapis.com")
-                .requestFactory(requestFactory)
-                .build();
+
+        RestClient.Builder client = RestClient.builder().requestFactory(requestFactory);
+        if (gatewayUrl.isBlank()) {
+            client.baseUrl("https://generativelanguage.googleapis.com");
+        } else {
+            // 회의록 분석 요청만 Cloudflare AI Gateway를 거친다.
+            client.baseUrl(gatewayUrl.strip().replaceFirst("/+$", ""))
+                    .defaultHeader("cf-aig-authorization", "Bearer " + gatewayToken.strip())
+                    .defaultHeader("cf-aig-collect-log-payload", "false")
+                    .defaultHeader("cf-aig-skip-cache", "true");
+        }
+        this.gemini = client.build();
     }
 
     public AnalysisResult analyze(ExtractedDocument document) {
