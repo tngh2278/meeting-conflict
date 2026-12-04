@@ -41,10 +41,10 @@ class MeetingAnalysisTests {
 
     @BeforeEach
     void setUp() {
-        MeetingAnalysisService service = new MeetingAnalysisService("test-key", "", "", json);
+
         RestClient.Builder builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
         gemini = MockRestServiceServer.bindTo(builder).build();
-        ReflectionTestUtils.setField(service, "gemini", builder.build());
+        MeetingAnalysisService service = new MeetingAnalysisService("test-key", json, builder.build());
         api = MockMvcBuilders.standaloneSetup(
                 new MeetingAnalysisController(new DocumentTextExtractor(), service)).build();
     }
