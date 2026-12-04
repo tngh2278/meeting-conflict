@@ -463,7 +463,11 @@ export function MeetingList({
 
   async function removeProject(project: Project) {
     if (!canDeleteProject || deletingProjectId) return;
-    if (!window.confirm(`프로젝트 "${project.name}"을 삭제할까요?`)) return;
+    if (
+      !window.confirm(
+        `프로젝트 "${project.name}"을 삭제할까요? 이미 삭제된 회의록과의 프로젝트 연결도 해제됩니다.`,
+      )
+    ) return;
     setDeletingProjectId(project.id);
     setProjectError(null);
     try {
