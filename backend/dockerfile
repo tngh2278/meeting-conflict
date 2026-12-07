@@ -24,4 +24,4 @@ ADD --chmod=0644 --checksum=sha256:0ba9fbfa01b5270c96627c4ef784da859931e02f04419
     https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface/face_recognition_sface_2021dec.onnx \
     /app/models/face_recognition_sface_2021dec.onnx
 
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60.0", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Xmx192m", "-jar", "app.jar"]

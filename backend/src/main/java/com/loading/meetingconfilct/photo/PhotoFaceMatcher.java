@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class PhotoFaceMatcher {
     private static final int MAX_PIXELS = 24_000_000;
-    private static final int MAX_SIDE = 1600;
+    private static final int MAX_SIDE = 960;
     private static final int RETRY_MAX_SIDE = 640;
     // 로컬 테스트용 초기값. 다양한 사진으로 검증하고 조정한다.
     private static final double MIN_SCORE = 0.50;
@@ -44,7 +44,8 @@ class PhotoFaceMatcher {
 
     // YuNet은 사진 크기에 맞춰 설정을 바꾸므로 한 번에 한 장씩 처리한다.
     synchronized List<DetectedFace> detect(byte[] bytes) {
-        if (!readableImage(bytes)) return List.of();
+        if (!readableImage(bytes))
+            return List.of();
         loadModels();
 
         MatOfByte input = new MatOfByte(bytes);
@@ -56,7 +57,8 @@ class PhotoFaceMatcher {
 
         try {
             image = Imgcodecs.imdecode(input, Imgcodecs.IMREAD_COLOR);
-            if (image.empty()) return List.of();
+            if (image.empty())
+                return List.of();
 
             Mat work = detectFaces(image, smaller, faces, MAX_SIDE);
             if (faces.empty() && Math.max(work.rows(), work.cols()) > RETRY_MAX_SIDE) {
@@ -85,7 +87,8 @@ class PhotoFaceMatcher {
             aligned.release();
             faces.release();
             smaller.release();
-            if (image != null) image.release();
+            if (image != null)
+                image.release();
             input.release();
         }
     }
@@ -100,8 +103,11 @@ class PhotoFaceMatcher {
         return new FaceBounds(left, top, right - left, bottom - top);
     }
 
-    record DetectedFace(float[] vector, FaceBounds bounds) {}
-    public record FaceBounds(double x, double y, double width, double height) {}
+    record DetectedFace(float[] vector, FaceBounds bounds) {
+    }
+
+    public record FaceBounds(double x, double y, double width, double height) {
+    }
 
     private Mat detectFaces(Mat image, Mat smaller, Mat faces, int maxSide) {
         int longest = Math.max(image.rows(), image.cols());
@@ -144,7 +150,8 @@ class PhotoFaceMatcher {
     }
 
     private void loadModels() {
-        if (recognizer != null) return;
+        if (recognizer != null)
+            return;
 
         Path yuNet = modelDir.resolve("face_detection_yunet_2023mar.onnx");
         Path sFace = modelDir.resolve("face_recognition_sface_2021dec.onnx");
@@ -154,17 +161,20 @@ class PhotoFaceMatcher {
         }
 
         OpenCV.loadLocally();
+        Core.setNumThreads(1);
         detector = FaceDetectorYN.create(yuNet.toString(), "", new Size(320, 320));
         recognizer = FaceRecognizerSF.create(sFace.toString(), "");
     }
 
     // 큰 사진이나 깨진 파일을 네이티브 디코더에 보내기 전에 크기를 확인한다.
     private static boolean readableImage(byte[] bytes) {
-        if (bytes.length == 0 || bytes.length > 10 * 1024 * 1024) return false;
+        if (bytes.length == 0 || bytes.length > 10 * 1024 * 1024)
+            return false;
 
         try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
             var readers = ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) return false;
+            if (!readers.hasNext())
+                return false;
 
             var reader = readers.next();
             try {
