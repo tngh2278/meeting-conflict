@@ -129,7 +129,7 @@ public class DecisionComparisonService {
                 "generationConfig", Map.of(
                         "responseMimeType", "application/json",
                         "responseJsonSchema", responseSchema,
-                        "thinkingConfig", Map.of("thinkingLevel", "MEDIUM")));
+                        "thinkingConfig", Map.of("thinkingLevel", "MINIMAL")));
         try {
             JsonNode response = gemini.post()
                     .uri("/v1beta/models/gemini-3.1-flash-lite:generateContent")

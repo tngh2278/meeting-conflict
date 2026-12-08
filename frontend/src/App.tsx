@@ -992,17 +992,27 @@ export default function App() {
     reason: string,
     previousDecisionId?: string,
   ) {
-    if (
-      !user ||
-      role !== "admin" ||
-      !targetMeeting ||
-      !targetCandidate ||
-      !targetCandidate.confirmed ||
-      !reason.trim() ||
-      (targetMeeting.status !== "submitted" &&
-        targetCandidate.resolution !== "hold")
-    )
+    if (!user || role !== "admin" || !targetMeeting || !targetCandidate) {
+      setToast("로그인 상태나 권한, 대상을 다시 확인해 주세요.");
       return;
+    }
+    if (!targetCandidate.confirmed) {
+      setToast("검토 화면에서 이 후보를 확정한 뒤 처리할 수 있습니다.");
+      return;
+    }
+    if (!reason.trim()) {
+      setToast("처리 사유를 입력해 주세요.");
+      return;
+    }
+    if (
+      targetMeeting.status !== "submitted" &&
+      targetCandidate.resolution !== "hold"
+    ) {
+      setToast(
+        "검토 제출이 완료되지 않아 처리할 수 없습니다. 검토 화면에서 제출해 주세요.",
+      );
+      return;
+    }
     // 선택한 ID와 프로젝트가 일치하는 결정에만 반영한다.
     const previous = previousDecisionId
       ? teamDecisions.find(
@@ -1161,23 +1171,35 @@ export default function App() {
     method: "confirm" | "discard",
     reason: string,
   ) {
-    if (!user || role !== "admin" || !taskTarget || !reason.trim()) return;
+    if (!user || role !== "admin" || !taskTarget) {
+      setToast("로그인 상태나 권한, 대상을 다시 확인해 주세요.");
+      return;
+    }
     const meeting = teamMeetings.find(
       (item) => item.id === taskTarget.meetingId,
     );
     const candidate = meeting?.candidates.find(
       (item) => item.id === taskTarget.candidateId,
     );
+    if (!meeting) {
+      setToast("처리할 회의록을 찾을 수 없습니다. 화면을 다시 불러와 주세요.");
+      return;
+    }
     if (
-      !meeting ||
       !candidate ||
       !candidate.confirmed ||
       candidate.resolution ||
       meeting.status !== "submitted"
     ) {
       setToast(
-        "처리할 수 있는 후속 업무 후보가 아닙니다. 화면을 다시 불러와 주세요.",
+        meeting.status !== "submitted"
+          ? "검토 제출이 완료되지 않아 처리할 수 없습니다. 검토 화면에서 제출해 주세요."
+          : "처리할 수 있는 후속 업무 후보가 아닙니다. 화면을 다시 불러와 주세요.",
       );
+      return;
+    }
+    if (!reason.trim()) {
+      setToast("처리 사유를 입력해 주세요.");
       return;
     }
     try {
@@ -2334,6 +2356,13 @@ function ResolveDialog({
             ? ` · 다른 회의록의 유효 결정 ${input.existing.length}개와 비교합니다.`
             : " · 이 프로젝트에 비교할 다른 회의록의 유효 결정이 없습니다."}
         </p>
+        {!hasExisting && (
+          <p className="notice-message" role="status">
+            중복·충돌 비교는 같은 프로젝트의 기존 결정이 있을 때만 실행됩니다.
+            먼저 이 프로젝트에 확정된 결정을 만들거나, 검토 화면에서 관련
+            프로젝트를 다시 확인해 주세요. 지금은 신규 결정으로 검토합니다.
+          </p>
+        )}
         {hasExisting && !comparison && !error && (
           <p className="notice-message" role="status">
             같은 업무에 대한 기존 결정을 찾고 차이점을 분석하고 있습니다.

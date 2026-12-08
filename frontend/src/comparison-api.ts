@@ -50,60 +50,84 @@ export async function compareDecision(
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session) throw new Error("다시 로그인해 주세요.");
 
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(65_000)]);
+  const payload = JSON.stringify({
+    projectId: candidate.projectId,
+    candidate: {
+      id: candidate.id,
+      projectId: candidate.projectId,
+      title: candidate.title,
+      owner: candidate.owner,
+      dueDate: candidate.dueDate,
+      text: sourceText(candidate.evidence, meetings),
+      exception: false,
+    },
+    existing: existing.map((decision) => ({
+      id: decision.id,
+      projectId: decision.projectId,
+      title: decision.title,
+      owner: decision.owner,
+      dueDate: decision.dueDate,
+      text: sourceText(decision.evidence, meetings),
+      exception: decision.exception ?? false,
+    })),
+  });
+
+  const sendComparison = (token: string, timeoutMs: number) =>
+    fetch(`${baseUrl}/api/decisions/compare`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: payload,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+    });
+
+  // 무료 백엔드(Render)의 콜드 스타트(재기동에 수십 초)까지 기다릴 수 있게
+  // 시도별 타임아웃을 늘리고(90초), 일시 오류와 타임아웃을 자동 재시도한다.
+  const TIMEOUT_MS = 90_000;
+  const RETRY_DELAYS = [2_000, 6_000];
+
   let response: Response;
   try {
-    const sendComparison = () =>
-      fetch(`${baseUrl}/api/decisions/compare`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${data.session.access_token}`,
-        },
-        body: JSON.stringify({
-          projectId: candidate.projectId,
-          candidate: {
-            id: candidate.id,
-            projectId: candidate.projectId,
-            title: candidate.title,
-            owner: candidate.owner,
-            dueDate: candidate.dueDate,
-            text: sourceText(candidate.evidence, meetings),
-            exception: false,
-          },
-          existing: existing.map((decision) => ({
-            id: decision.id,
-            projectId: decision.projectId,
-            title: decision.title,
-            owner: decision.owner,
-            dueDate: decision.dueDate,
-            text: sourceText(decision.evidence, meetings),
-            exception: decision.exception ?? false,
-          })),
-        }),
-        signal: requestSignal,
-      });
-
-    response = await sendComparison();
-    // 일시적인 서버 오류만 간격을 두고 최대 세 번 재시도한다.
-    for (const delay of [1_000, 2_000, 4_000]) {
-      if (![502, 503, 504].includes(response.status)) break;
-      void response.body?.cancel().catch(() => {});
-      await new Promise<void>((resolve) => window.setTimeout(resolve, delay));
-      requestSignal.throwIfAborted();
-      response = await sendComparison();
+    let attempt = 0;
+    while (true) {
+      response = await sendComparison(
+        data.session.access_token,
+        attempt === 0 ? TIMEOUT_MS : TIMEOUT_MS,
+      );
+      // 콜드 스타트 중 발생하는 일시 오류만 간격을 두고 재시도한다.
+      if ([502, 503, 504].includes(response.status) && attempt < RETRY_DELAYS.length) {
+        void response.body?.cancel().catch(() => {});
+        await new Promise<void>((resolve) =>
+          window.setTimeout(resolve, RETRY_DELAYS[attempt]),
+        );
+        signal.throwIfAborted();
+        attempt += 1;
+        continue;
+      }
+      break;
     }
   } catch (error) {
     if (signal.aborted) throw error;
     if (error instanceof DOMException && error.name === "TimeoutError") {
-      throw new Error("비교 시간이 초과됐습니다. 다시 비교해 주세요.");
+      throw new Error(
+        "비교 시간이 초과됐습니다. 서버가 깨어나는 중일 수 있으니 잠시 후 다시 시도해 주세요.",
+      );
     }
     throw new Error(
       "잠시 연결이 끊겼습니다. 인터넷 연결을 확인한 뒤 다시 비교해 주세요.",
     );
   }
-  if (response.status === 401)
-    throw new Error("로그인이 만료됐습니다. 다시 로그인해 주세요.");
+  if (response.status === 401) {
+    // 세션이 오래되어 토큰이 만료됐을 수 있다. 한 번 갱신해 재시도한다.
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    const token = refreshed?.session?.access_token;
+    if (!token) throw new Error("로그인이 만료됐습니다. 다시 로그인해 주세요.");
+    response = await sendComparison(token, TIMEOUT_MS);
+    if (response.status === 401)
+      throw new Error("로그인이 만료됐습니다. 다시 로그인해 주세요.");
+  }
   if (!response.ok) {
     if (import.meta.env.DEV) {
       console.error(
@@ -114,6 +138,11 @@ export async function compareDecision(
     }
     if (response.status === 429) {
       throw new Error("비교 요청이 많습니다. 잠시 후 다시 비교해 주세요.");
+    }
+    if (response.status >= 500) {
+      throw new Error(
+        "서버가 응답하지 않습니다. 잠시 후 다시 비교해 주세요.",
+      );
     }
     throw new Error(
       "결정 비교 결과를 가져오지 못했습니다. 다시 비교해 주세요.",
