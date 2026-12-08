@@ -10,16 +10,22 @@ import {
   extractMeetingInfo,
   type MeetingAnalysis,
 } from "./document-api";
-import type { UploadDraft } from "./demo-data";
+import type { Project, UploadDraft } from "./demo-data";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 function UploadPage({
   onSave,
   onCancel,
+  projects,
+  onCreateProject,
 }: {
   onSave: (draft: UploadDraft) => Promise<void>;
   onCancel: () => void;
+  // 등록 단계에서 관련 프로젝트를 지정해야 같은 프로젝트의 기존 결정과
+  // 중복·충돌 비교가 바로 실행된다.
+  projects: Project[];
+  onCreateProject: (name: string) => Promise<string | null>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef("");
@@ -41,6 +47,9 @@ function UploadPage({
   const [photos, setPhotos] = useState<File[]>([]);
   const [photoConsent, setPhotoConsent] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [projectId, setProjectId] = useState("");
+  const [projectError, setProjectError] = useState<string | null>(null);
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
 
   useEffect(
     () => () => {
@@ -112,6 +121,8 @@ function UploadPage({
     setError("");
     setLocation("");
     setPhotos([]);
+    setProjectId("");
+    setProjectError(null);
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -185,6 +196,13 @@ function UploadPage({
       setError("사진 원본과 촬영 정보 저장에 동의해 주세요.");
       return;
     }
+    // 결정 후보가 만들어질 회의록의 관련 프로젝트를 여기서 지정한다.
+    // 프로젝트가 없으면 같은 주제의 기존 결정과 비교(중복·충돌 감지)가
+    // 실행되지 않으므로 선택을 강제한다 (검토 화면에서도 바꿀 수 있다).
+    if (!projectId) {
+      setError("관련 프로젝트를 선택해 주세요. 없으면 새로 추가할 수 있습니다.");
+      return;
+    }
     const request = new AbortController();
     uploadRequest.current = request;
     setUploading(true);
@@ -216,6 +234,7 @@ function UploadPage({
         ],
         location,
         tags,
+        projectId,
         example: false,
         extractedDocument: analysis?.extractedDocument,
         analysis,
@@ -390,6 +409,49 @@ function UploadPage({
             />
           </div>
 
+          <div className="field">
+            <label htmlFor="meeting-project">
+              관련 프로젝트 <span className="required">필수</span>
+            </label>
+            <div className="row-actions">
+              <select
+                id="meeting-project"
+                value={projectId}
+                onChange={(event) => {
+                  setProjectId(event.target.value);
+                  setProjectError(null);
+                }}
+              >
+                <option value="">프로젝트를 선택하세요</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => {
+                  setProjectError(null);
+                  setProjectFormOpen(true);
+                }}
+              >
+                프로젝트 추가
+              </button>
+            </div>
+            {projects.length === 0 && (
+              <p className="small muted">
+                아직 프로젝트가 없습니다. “프로젝트 추가”로 먼저 만들어 주세요.
+              </p>
+            )}
+            {projectError && (
+              <p className="error-message" role="alert">
+                {projectError}
+              </p>
+            )}
+          </div>
+
           <section
             className="card stack"
             aria-labelledby="photo-upload-heading"
@@ -506,6 +568,20 @@ function UploadPage({
           </button>
         </div>
       </form>
+      {projectFormOpen && (
+        <ProjectCreateModal
+          onClose={() => setProjectFormOpen(false)}
+          onCreate={async (name) => {
+            const message = await onCreateProject(name);
+            if (message) {
+              setProjectError(message);
+              return null;
+            }
+            return name;
+          }}
+          onCreated={() => setProjectFormOpen(false)}
+        />
+      )}
       {previewOpen && (
         <Modal title="원문 미리보기" wide onClose={() => setPreviewOpen(false)}>
           {/\.pdf$/i.test(selectedFile?.name ?? "") ? (
@@ -520,6 +596,87 @@ function UploadPage({
         </Modal>
       )}
     </>
+  );
+}
+
+// 등록 화면 안에서 바로 프로젝트를 만들고 선택 상태로 유지하는 모달.
+function ProjectCreateModal({
+  onClose,
+  onCreate,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreate: (name: string) => Promise<string | null>;
+  onCreated: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  return (
+    <Modal title="프로젝트 추가" onClose={() => {
+      if (!saving) onClose();
+    }}>
+      <form
+        className="stack"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (saving || !name.trim()) return;
+          setSaving(true);
+          try {
+            const message = await onCreate(name.trim());
+            if (message) {
+              setError(message);
+              return;
+            }
+            onCreated();
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        <p className="muted">
+          새 프로젝트를 만들면 등록 폼의 선택 목록에 바로 나타납니다. 만든 뒤
+          선택해 주세요.
+        </p>
+        <label className="field">
+          <span>프로젝트 이름</span>
+          <input
+            autoFocus
+            required
+            maxLength={100}
+            value={name}
+            disabled={saving}
+            placeholder="예: 12월 프로모션"
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(null);
+            }}
+          />
+        </label>
+        {error && (
+          <p className="error-message" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="row-actions">
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={saving}
+            onClick={onClose}
+          >
+            취소
+          </button>
+          <button
+            type="submit"
+            className="button button-primary"
+            disabled={saving || !name.trim()}
+          >
+            {saving ? "추가 중…" : "프로젝트 추가"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
