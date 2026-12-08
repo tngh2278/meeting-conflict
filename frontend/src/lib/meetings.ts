@@ -468,6 +468,9 @@ async function insertCandidateRows(
       candidate_id: candidate.id,
       meeting_id: meetingId,
       team_id: teamId,
+      // 등록 화면에서 지정한 관련 프로젝트를 저장해야 같은 프로젝트의
+      // 기존 결정과 중복·충돌 비교가 실행된다 (SFR-014).
+      project_id: candidate.projectId || null,
       kind: candidate.kind,
       decision_text: candidate.title,
       assignee_name: candidate.owner || null,

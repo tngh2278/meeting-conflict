@@ -310,17 +310,16 @@ export default function App() {
   const teamMeetings = meetings.filter(
     (meeting) => meeting.teamId === activeTeam.id,
   );
+  // 개요의 "최근 등록한 회의록"이 최신 순서를 보여 주게 만든다.
+  const teamMeetingsByDate = [...teamMeetings].sort(
+    (a, b) => Date.parse(b.date) - Date.parse(a.date),
+  );
+  const visibleMeetingIds = new Set(teamMeetings.map((meeting) => meeting.id));
   const teamDecisions = decisions.filter(
     (decision) => decision.teamId === activeTeam.id,
   );
   const teamProjects = projects.filter(
     (project) => project.teamId === activeTeam.id,
-  );
-  const visibleMeetingIds = new Set(teamMeetings.map((meeting) => meeting.id));
-  const teamTasks = tasks.filter(
-    (task) =>
-      task.teamId === activeTeam.id &&
-      (!task.meetingId || visibleMeetingIds.has(task.meetingId)),
   );
   // 이력의 actor는 user_id라서 팀원 목록에서 이름으로 치환해 화면에 표시
   const memberNameById = new Map(
@@ -335,6 +334,28 @@ export default function App() {
   const currentMeeting = teamMeetings.find(
     (meeting) => meeting.id === route.id,
   );
+  // 내 업무가 등록 순서대로만 쌓이지 않게 정렬 기준을 명확히 한다.
+  // 1) 재검토 필요 항목을 최상단, 2) 미완료(대기·진행 중)를 마감일 임박순,
+  // 3) 완료는 마지막에 마감일순으로 배치한다 (SFR-021 D-Day 관리).
+  const statusRank: Record<Task["status"], number> = {
+    "진행 중": 0,
+    대기: 1,
+    완료: 2,
+  };
+  const teamTasks = tasks
+    .filter(
+      (task) =>
+        task.teamId === activeTeam.id &&
+        (!task.meetingId || visibleMeetingIds.has(task.meetingId)),
+    )
+    .sort((a, b) => {
+      if (a.recheck !== b.recheck) return a.recheck ? -1 : 1;
+      const rank = statusRank[a.status] - statusRank[b.status];
+      if (rank !== 0) return rank;
+      const aDate = a.dueDate ? Date.parse(a.dueDate) : Infinity;
+      const bDate = b.dueDate ? Date.parse(b.dueDate) : Infinity;
+      return aDate - bDate;
+    });
   const sourceMeeting = teamMeetings.find(
     (meeting) => meeting.id === source?.documentId,
   );
@@ -354,7 +375,11 @@ export default function App() {
   const pendingCount = teamMeetings.flatMap((meeting) =>
     meeting.status === "submitted"
       ? meeting.candidates.filter(
-          (candidate) => candidate.confirmed && !candidate.resolution,
+          (candidate) =>
+            candidate.confirmed &&
+            !candidate.resolution &&
+            // 후속 업무 후보는 결정 비교 대상이 아니므로 제외한다.
+            candidate.kind !== "action_item",
         )
       : [],
   ).length;
@@ -510,7 +535,13 @@ export default function App() {
     setMeetingsLoading(true);
     fetchTeamMeetings(activeTeam.id)
       .then((rows) => {
-        if (!cancelled) setMeetings(rows);
+        // 서버가 주는 순서와 무관하게 회의일 최신순으로 보여 준다.
+        if (!cancelled)
+          setMeetings(
+            [...rows].sort(
+              (a, b) => Date.parse(b.date) - Date.parse(a.date),
+            ),
+          );
       })
       .catch((error) => {
         if (!cancelled) setToast(meetingError("회의록 조회 실패", error));
@@ -711,8 +742,20 @@ export default function App() {
     const id = crypto.randomUUID();
     // AI 결과를 결정 후보와 후속 업무 후보로 나눈다 (SFR-008/009/016).
     // 후속 업무도 후보로 저장되며, 관리자 확정 시 tasks에 반영된다.
+    // 등록 화면에서 고른 관련 프로젝트를 결정 후보의 기본 프로젝트로 지정해
+    // 검토 화면·관리자 비교가 바로 실행되게 한다 (SFR-014 중복·충돌 감지).
+    const defaultProjectId = teamProjects.some(
+      (project) => project.id === draft.projectId,
+    )
+      ? draft.projectId
+      : undefined;
     const candidates: Candidate[] = draft.analysis
-      ? candidatesFromAnalysis(draft.analysis, id)
+      ? candidatesFromAnalysis(draft.analysis, id).map((candidate) =>
+          // 후속 업무 후보는 프로젝트 분류 대상이 아니므로 그대로 둔다.
+          candidate.kind === "action_item"
+            ? candidate
+            : { ...candidate, projectId: defaultProjectId },
+        )
       : draft.example
         ? exampleCandidates(id).map((candidate) =>
             teamDecisions.length
@@ -992,17 +1035,27 @@ export default function App() {
     reason: string,
     previousDecisionId?: string,
   ) {
-    if (
-      !user ||
-      role !== "admin" ||
-      !targetMeeting ||
-      !targetCandidate ||
-      !targetCandidate.confirmed ||
-      !reason.trim() ||
-      (targetMeeting.status !== "submitted" &&
-        targetCandidate.resolution !== "hold")
-    )
+    if (!user || role !== "admin" || !targetMeeting || !targetCandidate) {
+      setToast("로그인 상태나 권한, 대상을 다시 확인해 주세요.");
       return;
+    }
+    if (!targetCandidate.confirmed) {
+      setToast("검토 화면에서 이 후보를 확정한 뒤 처리할 수 있습니다.");
+      return;
+    }
+    if (!reason.trim()) {
+      setToast("처리 사유를 입력해 주세요.");
+      return;
+    }
+    if (
+      targetMeeting.status !== "submitted" &&
+      targetCandidate.resolution !== "hold"
+    ) {
+      setToast(
+        "검토 제출이 완료되지 않아 처리할 수 없습니다. 검토 화면에서 제출해 주세요.",
+      );
+      return;
+    }
     // 선택한 ID와 프로젝트가 일치하는 결정에만 반영한다.
     const previous = previousDecisionId
       ? teamDecisions.find(
@@ -1161,23 +1214,35 @@ export default function App() {
     method: "confirm" | "discard",
     reason: string,
   ) {
-    if (!user || role !== "admin" || !taskTarget || !reason.trim()) return;
+    if (!user || role !== "admin" || !taskTarget) {
+      setToast("로그인 상태나 권한, 대상을 다시 확인해 주세요.");
+      return;
+    }
     const meeting = teamMeetings.find(
       (item) => item.id === taskTarget.meetingId,
     );
     const candidate = meeting?.candidates.find(
       (item) => item.id === taskTarget.candidateId,
     );
+    if (!meeting) {
+      setToast("처리할 회의록을 찾을 수 없습니다. 화면을 다시 불러와 주세요.");
+      return;
+    }
     if (
-      !meeting ||
       !candidate ||
       !candidate.confirmed ||
       candidate.resolution ||
       meeting.status !== "submitted"
     ) {
       setToast(
-        "처리할 수 있는 후속 업무 후보가 아닙니다. 화면을 다시 불러와 주세요.",
+        meeting.status !== "submitted"
+          ? "검토 제출이 완료되지 않아 처리할 수 없습니다. 검토 화면에서 제출해 주세요."
+          : "처리할 수 있는 후속 업무 후보가 아닙니다. 화면을 다시 불러와 주세요.",
       );
+      return;
+    }
+    if (!reason.trim()) {
+      setToast("처리 사유를 입력해 주세요.");
       return;
     }
     try {
@@ -1208,10 +1273,20 @@ export default function App() {
     });
     const savedTeamId = activeTeam.id;
     try {
-      const freshTasks = await fetchTeamTasks(savedTeamId);
+      // 후속 업무 처리도 결정 처리와 같은 방식으로 변경 이력을 남긴다.
+      // apply_task_candidate RPC가 decision_history에 confirm/discard 이력을
+      // 기록하므로 처리 뒤에는 이력을 다시 불러 화면에 반영한다.
+      const [freshTasks, freshHistory] = await Promise.all([
+        fetchTeamTasks(savedTeamId),
+        fetchTeamHistory(savedTeamId),
+      ]);
       setTasks((items) => [
         ...items.filter((entry) => entry.teamId !== savedTeamId),
         ...freshTasks,
+      ]);
+      setHistory((items) => [
+        ...items.filter((entry) => entry.teamId !== savedTeamId),
+        ...freshHistory,
       ]);
       recordNotice(
         method === "confirm"
@@ -1222,7 +1297,7 @@ export default function App() {
     } catch (error) {
       setToast(
         meetingError(
-          "후속 업무는 처리됐지만 업무 목록을 새로 불러오지 못했습니다",
+          "후속 업무는 처리됐지만 업무 목록이나 변경 이력을 새로 불러오지 못했습니다",
           error,
         ),
       );
@@ -1909,7 +1984,7 @@ export default function App() {
           <main className="main-content" key={activeTeam.id}>
             {route.page === "overview" && (
               <Overview
-                meetings={teamMeetings}
+                meetings={teamMeetingsByDate}
                 decisions={teamDecisions}
                 tasks={teamTasks}
                 pendingCount={pendingCount}
@@ -1935,7 +2010,12 @@ export default function App() {
                 />
               ))}
             {route.page === "upload" && (
-              <UploadPage onSave={saveDraft} onCancel={() => go("meetings")} />
+              <UploadPage
+                onSave={saveDraft}
+                onCancel={() => go("meetings")}
+                projects={teamProjects}
+                onCreateProject={createProject}
+              />
             )}
             {route.page === "meeting" && currentMeeting && (
               <MeetingDetail
@@ -2334,6 +2414,13 @@ function ResolveDialog({
             ? ` · 다른 회의록의 유효 결정 ${input.existing.length}개와 비교합니다.`
             : " · 이 프로젝트에 비교할 다른 회의록의 유효 결정이 없습니다."}
         </p>
+        {!hasExisting && (
+          <p className="notice-message" role="status">
+            중복·충돌 비교는 같은 프로젝트의 기존 결정이 있을 때만 실행됩니다.
+            먼저 이 프로젝트에 확정된 결정을 만들거나, 검토 화면에서 관련
+            프로젝트를 다시 확인해 주세요. 지금은 신규 결정으로 검토합니다.
+          </p>
+        )}
         {hasExisting && !comparison && !error && (
           <p className="notice-message" role="status">
             같은 업무에 대한 기존 결정을 찾고 차이점을 분석하고 있습니다.
@@ -2543,6 +2630,12 @@ function TaskCandidateDialog({
           {meetingDate} · {meetingTitle} · {candidate.owner || "담당자 미확인"}{" "}
           · {candidate.dueDate || "기한 미확인"}
         </p>
+        {!candidate.owner && (
+          <p className="notice-message" role="status">
+            담당자가 지정되지 않았습니다. 확정하면 업무가 등록되지만 담당자
+            알림은 보내지 않으니, 검토 화면에서 담당자를 먼저 정해 주세요.
+          </p>
+        )}
         <p className="muted">
           확정하면 “내 업무” 화면에 등록되고 담당자에게 알림이 갑니다. 제외하면
           처리 사유만 기록됩니다.

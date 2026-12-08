@@ -178,7 +178,7 @@ class DecisionComparisonTests {
                 gemini.expect(requestTo(endpoint())).andExpect(header("x-goog-api-key", "test-key"))
                                 .andExpect(MockRestRequestMatchers
                                                 .jsonPath("$.generationConfig.thinkingConfig.thinkingLevel")
-                                                .value("MEDIUM"))
+                                                .value("MINIMAL"))
                                 .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
         }
 

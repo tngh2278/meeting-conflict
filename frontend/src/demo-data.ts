@@ -157,6 +157,9 @@ export type UploadDraft = {
   date: string;
   location: string;
   tags: string;
+  // 등록 단계에서 지정한 관련 프로젝트. 결정 후보의 기본 project_id가 되어
+  // 같은 프로젝트의 기존 결정과 중복·충돌 비교가 바로 실행된다.
+  projectId?: string;
   example: boolean;
   extractedDocument?: ExtractedDocument;
   analysis?: MeetingAnalysis;
