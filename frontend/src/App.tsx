@@ -262,7 +262,10 @@ export default function App() {
       .catch((err: unknown) => {
         if (cancelled) return;
         setTeamsError(
-          meetingError("팀 목록을 불러오지 못했습니다. 다시 시도해 주세요.", err),
+          meetingError(
+            "팀 목록을 불러오지 못했습니다. 다시 시도해 주세요.",
+            err,
+          ),
         );
       })
       .finally(() => {
@@ -313,7 +316,12 @@ export default function App() {
   const teamProjects = projects.filter(
     (project) => project.teamId === activeTeam.id,
   );
-  const teamTasks = tasks.filter((task) => task.teamId === activeTeam.id);
+  const visibleMeetingIds = new Set(teamMeetings.map((meeting) => meeting.id));
+  const teamTasks = tasks.filter(
+    (task) =>
+      task.teamId === activeTeam.id &&
+      (!task.meetingId || visibleMeetingIds.has(task.meetingId)),
+  );
   // 이력의 actor는 user_id라서 팀원 목록에서 이름으로 치환해 화면에 표시
   const memberNameById = new Map(
     activeTeam.members.map((m) => [m.id, m.name] as const),
@@ -629,7 +637,12 @@ export default function App() {
       setToast("프로젝트를 삭제했습니다.");
       return null;
     } catch (error) {
-      if (error && typeof error === "object" && "code" in error && error.code === "23503") {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "23503"
+      ) {
         return "회의록의 결정 또는 후보에 연결된 프로젝트는 삭제할 수 없습니다.";
       }
       return meetingError("프로젝트 삭제 실패", error);
@@ -919,11 +932,18 @@ export default function App() {
         go("meetings");
       }
     } catch (error) {
-      const hasActiveDecision = error && typeof error === "object" && "code" in error && error.code === "23514";
+      const hasActiveDecision =
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "23514";
       setToast(
         hasActiveDecision
           ? "현재 결정이 연결된 회의록은 삭제할 수 없습니다."
-          : meetingError("회의록을 삭제하지 못했습니다. 다시 시도해 주세요.", error),
+          : meetingError(
+              "회의록을 삭제하지 못했습니다. 다시 시도해 주세요.",
+              error,
+            ),
       );
     } finally {
       setDeletingMeetingId(null);
@@ -1287,11 +1307,17 @@ export default function App() {
             <ol className="help-steps">
               <li>
                 <strong>회의록 등록</strong>
-                <p>PDF 또는 TXT 파일을 올리면 AI가 결정 사항과 후속 업무를 정리합니다.</p>
+                <p>
+                  PDF 또는 TXT 파일을 올리면 AI가 결정 사항과 후속 업무를
+                  정리합니다.
+                </p>
               </li>
               <li>
                 <strong>분석 결과 검토</strong>
-                <p>원문을 확인하고 결정 내용, 담당자, 마감일을 수정한 뒤 제출합니다.</p>
+                <p>
+                  원문을 확인하고 결정 내용, 담당자, 마감일을 수정한 뒤
+                  제출합니다.
+                </p>
               </li>
               <li>
                 <strong>결정 반영</strong>
@@ -1299,11 +1325,15 @@ export default function App() {
               </li>
               <li>
                 <strong>회의 사진 확인</strong>
-                <p>첨부한 사진의 촬영 정보와 얼굴 확인 결과는 회의록에서 볼 수 있습니다.</p>
+                <p>
+                  첨부한 사진의 촬영 정보와 얼굴 확인 결과는 회의록에서 볼 수
+                  있습니다.
+                </p>
               </li>
             </ol>
             <p className="small muted">
-              회의록은 PDF·TXT, 회의 사진은 JPEG·PNG를 지원합니다. 파일당 최대 10 MB입니다.
+              회의록은 PDF·TXT, 회의 사진은 JPEG·PNG를 지원합니다. 파일당 최대
+              10 MB입니다.
             </p>
           </div>
         </Modal>
@@ -1480,7 +1510,10 @@ export default function App() {
                         setToast(`${invitation.teamName} 팀에 참여했습니다.`);
                       } catch (err: unknown) {
                         setToast(
-                          meetingError("팀 초대를 수락하지 못했습니다. 다시 시도해 주세요.", err),
+                          meetingError(
+                            "팀 초대를 수락하지 못했습니다. 다시 시도해 주세요.",
+                            err,
+                          ),
                         );
                       }
                     }}
@@ -1495,7 +1528,10 @@ export default function App() {
                         setToast("초대를 거절했습니다.");
                       } catch (err: unknown) {
                         setToast(
-                          meetingError("팀 초대를 거절하지 못했습니다. 다시 시도해 주세요.", err),
+                          meetingError(
+                            "팀 초대를 거절하지 못했습니다. 다시 시도해 주세요.",
+                            err,
+                          ),
                         );
                       }
                     }}
@@ -1765,7 +1801,10 @@ export default function App() {
                       authUser &&
                       refreshTeamsAndInvitations().catch((e: unknown) =>
                         setTeamsError(
-                          meetingError("팀 목록을 불러오지 못했습니다. 다시 시도해 주세요.", e),
+                          meetingError(
+                            "팀 목록을 불러오지 못했습니다. 다시 시도해 주세요.",
+                            e,
+                          ),
                         ),
                       )
                     }
@@ -2096,7 +2135,10 @@ export default function App() {
                     const refreshed = await fetchMyTeams().catch(() => teams);
                     setTeams(refreshed);
                     setToast(
-                      meetingError("팀원을 초대하지 못했습니다. 다시 시도해 주세요.", err),
+                      meetingError(
+                        "팀원을 초대하지 못했습니다. 다시 시도해 주세요.",
+                        err,
+                      ),
                     );
                   }
                 }}
@@ -2127,7 +2169,10 @@ export default function App() {
                     const refreshed = await fetchMyTeams().catch(() => teams);
                     setTeams(refreshed);
                     setToast(
-                      meetingError("팀원을 제거하지 못했습니다. 다시 시도해 주세요.", err),
+                      meetingError(
+                        "팀원을 제거하지 못했습니다. 다시 시도해 주세요.",
+                        err,
+                      ),
                     );
                   }
                 }}
@@ -2150,7 +2195,10 @@ export default function App() {
                     }
                   } catch (err: unknown) {
                     setToast(
-                      meetingError("팀에서 나가지 못했습니다. 다시 시도해 주세요.", err),
+                      meetingError(
+                        "팀에서 나가지 못했습니다. 다시 시도해 주세요.",
+                        err,
+                      ),
                     );
                   }
                 }}
