@@ -436,51 +436,15 @@ export async function createMeetingFileSignedUrl(
 // 페이지별로 1행 INSERT → page_id 회수 → 전체 문단을 한 번에 batch INSERT.
 // (RLS: meeting_in_my_team(meeting_id). meetings 행이 먼저 있어야 통과.)
 // ===========================================================================
-interface ParagraphInsertRow {
-  meeting_id: string;
-  page_id: string;
-  paragraph_number: number;
-  paragraph_text: string;
-  start_offset: number;
-  end_offset: number;
-}
-
 async function persistMeetingContent(
   meetingId: string,
   doc: ExtractedDocument,
 ): Promise<void> {
-  const paragraphRows: ParagraphInsertRow[] = [];
-  for (const page of doc.pages) {
-    const { data, error } = await supabase
-      .from("meeting_pages")
-      .insert({
-        meeting_id: meetingId,
-        page_number: page.pageNumber ?? null,
-        page_text: page.text,
-      })
-      .select("page_id")
-      .single();
-    if (error) throw error;
-    const pageId = data.page_id as string;
-
-    for (const para of page.paragraphs) {
-      paragraphRows.push({
-        meeting_id: meetingId,
-        page_id: pageId,
-        paragraph_number: para.paragraphNumber,
-        paragraph_text: para.text,
-        start_offset: para.startOffset,
-        end_offset: para.endOffset,
-      });
-    }
-  }
-
-  if (paragraphRows.length > 0) {
-    const { error } = await supabase
-      .from("meeting_paragraphs")
-      .insert(paragraphRows);
-    if (error) throw error;
-  }
+  const { error } = await supabase.rpc("save_meeting_content", {
+    p_meeting_id: meetingId,
+    p_pages: doc.pages,
+  });
+  if (error) throw error;
 }
 
 // 업로드에서 만든 후보 UUID를 저장해 검토 화면에서도 같은 행을 편집한다.
@@ -534,15 +498,7 @@ export async function persistMeetingAnalysis(input: {
   candidates: Candidate[];
   members: Member[];
 }): Promise<void> {
-  const { data: existingPages, error: pagesError } = await supabase
-    .from("meeting_pages")
-    .select("page_id")
-    .eq("meeting_id", input.meetingId)
-    .limit(1);
-  if (pagesError) throw pagesError;
-  if (!existingPages?.length) {
-    await persistMeetingContent(input.meetingId, input.doc);
-  }
+  await persistMeetingContent(input.meetingId, input.doc);
   await insertCandidateRows(
     input.meetingId,
     input.teamId,
