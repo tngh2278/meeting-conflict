@@ -20,6 +20,8 @@ import org.opencv.imgcodecs.Imgcodecs;
 import org.opencv.imgproc.Imgproc;
 import org.opencv.objdetect.FaceDetectorYN;
 import org.opencv.objdetect.FaceRecognizerSF;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class PhotoFaceMatcher {
+    private static final Logger log = LoggerFactory.getLogger(PhotoFaceMatcher.class);
     private static final int MAX_PIXELS = 24_000_000;
     private static final int MAX_SIDE = 960;
     private static final int RETRY_MAX_SIDE = 640;
@@ -70,12 +73,14 @@ class PhotoFaceMatcher {
             for (int i = 0; i < faces.rows(); i++) {
                 Mat row = faces.row(i);
                 try {
-                    recognizer.alignCrop(work, row, aligned);
+                    FaceBounds bounds = relativeBounds(row, work);
+                    if (work != image) scaleFaceCoordinates(row, work, image);
+                    recognizer.alignCrop(image, row, aligned);
                     recognizer.feature(aligned, feature);
                     Core.normalize(feature, feature);
                     float[] vector = new float[(int) feature.total()];
                     feature.get(0, 0, vector);
-                    result.add(new DetectedFace(vector, relativeBounds(row, work)));
+                    result.add(new DetectedFace(vector, bounds));
                 } finally {
                     row.release();
                 }
@@ -91,6 +96,19 @@ class PhotoFaceMatcher {
                 image.release();
             input.release();
         }
+    }
+
+    private static void scaleFaceCoordinates(Mat row, Mat source, Mat target) {
+        // 얼굴 위치와 특징점 5개의 좌표를 원본 크기로 환산한다.
+        float[] coordinates = new float[14];
+        row.get(0, 0, coordinates);
+        float scaleX = (float) target.cols() / source.cols();
+        float scaleY = (float) target.rows() / source.rows();
+        for (int i = 0; i < coordinates.length; i += 2) {
+            coordinates[i] *= scaleX;
+            coordinates[i + 1] *= scaleY;
+        }
+        row.put(0, 0, coordinates);
     }
 
     private static FaceBounds relativeBounds(Mat row, Mat image) {
@@ -146,7 +164,11 @@ class PhotoFaceMatcher {
             }
         }
 
-        return best >= MIN_SCORE && best - second >= MIN_GAP ? userId : null;
+        boolean matched = best >= MIN_SCORE && best - second >= MIN_GAP;
+        log.debug("[FaceMatch] references={} best={} gap={} matched={}",
+                references.size(), userId == null ? null : best,
+                references.size() > 1 ? best - second : null, matched);
+        return matched ? userId : null;
     }
 
     private void loadModels() {

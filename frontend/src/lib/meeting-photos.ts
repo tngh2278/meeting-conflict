@@ -249,6 +249,9 @@ export async function compareMeetingPhotoFaces(
   if (response.status === 404) {
     throw new Error("대조할 회의 사진을 찾을 수 없습니다.");
   }
+  if (response.status === 429) {
+    throw new Error("다른 얼굴 대조를 처리 중입니다. 잠시 후 다시 시도해 주세요.");
+  }
   if (!response.ok) {
     if (import.meta.env.DEV) console.error("얼굴 대조 요청 실패", response.status);
     throw new Error("얼굴을 비교하지 못했습니다. 잠시 후 다시 시도해 주세요.");

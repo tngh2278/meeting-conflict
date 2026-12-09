@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
@@ -83,6 +84,7 @@ public class MeetingPhotoFaceController {
     private final RestClient storage;
     private final JsonMapper json;
     private final String secretKey;
+    private final Semaphore faceMatchSlot = new Semaphore(1);
 
     public MeetingPhotoFaceController(
             JdbcClient db,
@@ -131,6 +133,19 @@ public class MeetingPhotoFaceController {
                     HttpStatus.NOT_FOUND, "회의 사진 저장 경로를 확인해 주세요.");
         }
 
+        // 동시에 여러 사진을 내려받아 메모리에 쌓이지 않도록 한다.
+        if (!faceMatchSlot.tryAcquire()) {
+            throw new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS, "다른 얼굴 대조를 처리 중입니다. 잠시 후 다시 시도해 주세요.");
+        }
+        try {
+            return matchPhoto(photo, path);
+        } finally {
+            faceMatchSlot.release();
+        }
+    }
+
+    private ResponseEntity<MatchResult> matchPhoto(Photo photo, String path) {
         byte[] image = download("meeting-photos", path);
         if (image == null) {
             throw new ResponseStatusException(
