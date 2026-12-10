@@ -538,9 +538,7 @@ export default function App() {
         // 서버가 주는 순서와 무관하게 회의일 최신순으로 보여 준다.
         if (!cancelled)
           setMeetings(
-            [...rows].sort(
-              (a, b) => Date.parse(b.date) - Date.parse(a.date),
-            ),
+            [...rows].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)),
           );
       })
       .catch((error) => {
@@ -1688,7 +1686,7 @@ export default function App() {
         <div className="landing">
           <header className="landing-header">
             <div>
-              <strong className="brand">로딩중</strong>
+              <strong className="brand">회의로그</strong>
               <p className="sidebar-subtitle">회의의 결정을 잇다</p>
             </div>
             <nav className="row-actions" aria-label="시작 메뉴">
@@ -1802,7 +1800,7 @@ export default function App() {
               className="brand brand-button"
               onClick={() => go("overview")}
             >
-              로딩중
+              회의로그
             </button>
             <p className="sidebar-subtitle">회의의 결정을 잇다</p>
             <p className="workspace-label">WORKSPACE</p>
@@ -1909,7 +1907,7 @@ export default function App() {
       <div className="app-layout">
         <aside className="sidebar">
           <button className="brand brand-button" onClick={() => go("overview")}>
-            로딩중
+            회의로그
           </button>
           <p className="sidebar-subtitle">회의의 결정을 잇다</p>
           <button className="team-selector" onClick={() => setDialog("teams")}>
